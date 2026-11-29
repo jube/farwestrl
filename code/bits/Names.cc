@@ -3,9 +3,8 @@
 #include <cassert>
 
 #include <algorithm>
+#include <span>
 #include <string_view>
-
-#include <gf2/core/Span.h>
 
 namespace fw {
 
@@ -85,14 +84,14 @@ namespace fw {
       "Vernon", "Victor", "Vincent", "Walter", "Warren", "Wayne", "Wesley", "William", "Willie", "Zachary",
     };
 
-    std::string_view generate(gf::Random* random, gf::Span<const std::string_view> list)
+    std::string_view generate(gf::Random* random, std::span<const std::string_view> list)
     {
       const std::size_t index = random->compute_uniform_integer(list.size());
       assert(index < list.size());
       return list[index];
     }
 
-    std::string generate_white_name(gf::Random* random, gf::Span<const std::string_view> list, const std::string& last_name)
+    std::string generate_white_name(gf::Random* random, std::span<const std::string_view> list, const std::string& last_name)
     {
       std::string name;
 

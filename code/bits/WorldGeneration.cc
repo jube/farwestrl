@@ -659,12 +659,12 @@ namespace fw {
 
       int32_t min_distance_between_towns() const
       {
-        gf::Span<const OuterTown> other_towns(towns.data(), towns.size());
+        std::span<const OuterTown> other_towns(towns.data(), towns.size());
 
         int32_t min_distance = std::numeric_limits<int32_t>::max();
 
         for (const OuterTown& town : towns) {
-          other_towns = other_towns.last_except<1>();
+          other_towns = other_towns.subspan<1>();
           const int32_t distance = min_distance_to(town.center, other_towns);
           min_distance = std::min(min_distance, distance);
         }
@@ -674,13 +674,13 @@ namespace fw {
 
       int32_t min_distance_between_towns_and_localities() const
       {
-        gf::Span<const OuterTown> other_towns(towns.data(), towns.size());
-        gf::Span<const OuterLocality> other_localities(localities.data(), localities.size());
+        std::span<const OuterTown> other_towns(towns.data(), towns.size());
+        std::span<const OuterLocality> other_localities(localities.data(), localities.size());
 
         int32_t min_distance = std::numeric_limits<int32_t>::max();
 
         for (const OuterLocality& locality : localities) {
-          other_localities = other_localities.last_except<1>();
+          other_localities = other_localities.subspan<1>();
           const int32_t distance_to_localities = min_distance_to(locality.center, other_localities);
           const int32_t distance_to_towns = min_distance_to(locality.center, other_towns);
           min_distance = std::min({ min_distance, distance_to_localities, distance_to_towns });
@@ -690,7 +690,7 @@ namespace fw {
       }
 
       template<typename T>
-      int32_t min_distance_to(gf::Vec2I origin, gf::Span<const T> others) const
+      int32_t min_distance_to(gf::Vec2I origin, std::span<const T> others) const
       {
         int32_t min_distance = std::numeric_limits<int32_t>::max();
 
@@ -883,7 +883,7 @@ namespace fw {
 
       // determine villages
 
-      gf::Span<const OuterTown> other_towns(places.towns.data(), places.towns.size());
+      std::span<const OuterTown> other_towns(places.towns.data(), places.towns.size());
 
       for (OuterLocality& locality : places.localities) {
         locality.distance = places.min_distance_to(locality.center, other_towns);

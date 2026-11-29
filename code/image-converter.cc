@@ -24,7 +24,7 @@ int main(int argc, const char* argv[])
 
   std::ofstream output(argv[2]);
 
-  gf::Span<const gf::ConsoleFontElement> font_mapping = gf::load_console_font_mapping(gf::ConsoleFontMapping::Picture);
+  std::span<const gf::ConsoleFontElement> font_mapping = gf::load_console_font_mapping(gf::ConsoleFontMapping::Picture);
 
   const nlohmann::json json = nlohmann::json::parse(input);
   const nlohmann::json tiles = json.at("frames").at(0).at("layers").at(0).at("tiles");
@@ -34,7 +34,7 @@ int main(int argc, const char* argv[])
   for (const nlohmann::json& tile : tiles) {
     std::size_t index = 0;
     tile.at("char").get_to(index);
-    assert(index <font_mapping.size());
+    assert(index < font_mapping.size());
     const gf::ConsoleFontElement& element = font_mapping[index];
     assert(index == element.index);
 
