@@ -30,6 +30,7 @@
 #include "MapCellBiome.h"
 #include "MapState.h"
 #include "Settings.h"
+#include "ThingState.h"
 #include "Times.h"
 #include "WorldData.h"
 #include "WorldGeneration_Places.h"
@@ -1278,7 +1279,15 @@ namespace fw {
           state.map.ground(position + town_offset) = place.map(position);
         }
 
+        // add things
+
+        for (ThingState& thing : place.things) {
+          thing.location.position += town_offset;
+        }
+
         state.things.insert(state.things.end(), place.things.begin(), place.things.end());
+
+        // add doors
 
         for (DoorState& door : place.doors) {
           door.location.position += town_offset;

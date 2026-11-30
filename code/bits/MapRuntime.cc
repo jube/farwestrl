@@ -152,11 +152,10 @@ namespace fw {
     bind_railway(state);
     analysis.set_step(AnalysisStep::MapRoads);
     bind_roads(state, random);
-    analysis.set_step(AnalysisStep::MapTowns);
-    bind_towns(state, random);
+    analysis.set_step(AnalysisStep::MapTowns); // TODO: remove
+    bind_things(state, random);
 
-    analysis.set_step(AnalysisStep::MapBuildings);
-    bind_buildings(state);
+    analysis.set_step(AnalysisStep::MapBuildings); // TODO: remove
 
     bind_actions(state); // TODO: add to analysis
 
@@ -520,202 +519,14 @@ namespace fw {
 
   }
 
-  void MapRuntime::bind_towns(const WorldState& state, gf::Random* random)
+  void MapRuntime::bind_things(const WorldState& state, [[maybe_unused]] gf::Random* random)
   {
-#if 0
-
-    const gf::ConsoleEffect street_effect = gf::ConsoleEffect::alpha();
-
-    auto compute_street_blend_color = [random]() {
-      return gf::lighter(StreetColor, random->compute_uniform_float(0.0f, ColorLighterBound)) * gf::opaque(0.5f);
-    };
-
-    for (const TownState& town : state.map.towns) {
-      const gf::RectI town_space = gf::RectI::from_position_size(town.position, { TownDiameter, TownDiameter });
-      const gf::Vec2I town_center = town_space.center();
-
-      for (const gf::Vec2I position : gf::rectangle_range(town_space)) {
-        const float distance = gf::chebyshev_distance<float>(position, town_center);
-        const float factor = (TownRadius - distance) / TownRadius;
-        assert(0.0f <= factor && factor <= 1.0f);
-        const float probability = 0.1f * gf::ease_out_quint(factor);
-
-        if (random->compute_bernoulli(probability)) {
-          const gf::Color color = compute_street_blend_color();
-          gf::console_write_background(ground.console, position, color, street_effect);
-        }
-      }
+    for (const ThingState& thing : state.things) {
+      const DisplayData& display = thing.data->display;
+      FloorMap& map = from_floor(thing.location.floor);
+      gf::console_write_picture(map.console, thing.location.position, display.picture, display.color);
+      map.background(thing.location.position).properties.reset(RuntimeMapCellProperty::Walkable);
     }
-
-    // streets
-
-    for (const TownState& town : state.map.towns) {
-      const int32_t horizontal_street = town.horizontal_street * (TownBuildingSize + StreetSize) - 2;
-      const gf::Vec2I horizontal_position = town.position + gf::diry(horizontal_street);
-
-      const int32_t vertical_street = town.vertical_street * (TownBuildingSize + StreetSize) - 2;
-      const gf::Vec2I vertical_position = town.position + gf::dirx(vertical_street);
-
-      static constexpr int32_t Extra = 5;
-
-      for (int32_t i = -Extra; i < TownDiameter + Extra; ++i) {
-        const gf::Vec2I position = horizontal_position + gf::dirx(i);
-
-        if (random->compute_bernoulli(StreetColorProbability)) {
-          const gf::Color color = compute_street_blend_color();
-          gf::console_write_background(ground.console, position, color, street_effect);
-        }
-
-        if (position.x != vertical_position.x) {
-          if (random->compute_bernoulli(StreetColorProbability)) {
-            const gf::Color color = compute_street_blend_color();
-            gf::console_write_background(ground.console, position + gf::diry(-1), color, street_effect);
-          }
-
-          if (random->compute_bernoulli(StreetColorProbability)) {
-            const gf::Color color = compute_street_blend_color();
-            gf::console_write_background(ground.console, position + gf::diry(+1), color, street_effect);
-          }
-        }
-      }
-
-
-      for (int32_t i = -Extra; i < TownDiameter + Extra; ++i) {
-        const gf::Vec2I position = vertical_position + gf::diry(i);
-
-        if (random->compute_bernoulli(StreetColorProbability)) {
-          const gf::Color color = compute_street_blend_color();
-          gf::console_write_background(ground.console, position, color, street_effect);
-        }
-
-        if (position.y != horizontal_position.y) {
-          if (random->compute_bernoulli(StreetColorProbability)) {
-            const gf::Color color = compute_street_blend_color();
-            gf::console_write_background(ground.console, position + gf::dirx(-1), color, street_effect);
-          }
-
-          if (random->compute_bernoulli(StreetColorProbability)) {
-            const gf::Color color = compute_street_blend_color();
-            gf::console_write_background(ground.console, position + gf::dirx(+1), color, street_effect);
-          }
-        }
-      }
-    }
-#endif
-  }
-
-  namespace {
-
-#if 0
-
-    gf::ConsoleColorStyle building_style(BuildingPartType type)
-    {
-      const gf::Color base_color = 0xcb9651;
-      const gf::Color decoration_color = gf::darker(base_color, 0.25f);
-      const gf::Color furniture_color = gf::darker(base_color);
-      const gf::Color wall_color = gf::darker(furniture_color);
-
-      switch (type) {
-        case BuildingPartType::None:
-          return { decoration_color, base_color };
-        case BuildingPartType::Outside:
-          return { gf::Transparent, gf::Transparent };
-        case BuildingPartType::Furniture:
-          return { furniture_color, base_color };
-        case BuildingPartType::Wall:
-          return { base_color, wall_color  }; // inverted
-      }
-
-      assert(false);
-      return { gf::darker(gf::Red), gf::Red };
-    }
-
-#endif
-  }
-
-  void MapRuntime::bind_buildings(const WorldState& state)
-  {
-#if 0
-    // buildings
-
-    for (const TownState& town : state.map.towns) {
-      for (int32_t i = 0; i < TownsBlockSize; ++i) {
-        for (int32_t j = 0; j < TownsBlockSize; ++j) {
-          const gf::Vec2I block_position = { i, j };
-          const Building& building = town(block_position);
-
-          if (building.type == BuildingType::Empty || building.type == BuildingType::None) {
-            continue;
-          }
-
-          const TownBuildingPlan& plan = compute_town_building_plan(building.type);
-
-          for (int32_t y = 0; y < TownBuildingSize; ++y) {
-            for (int32_t x = 0; x < TownBuildingSize; ++x) {
-              const gf::Vec2I position = { x, y };
-              const char16_t part = compute_town_building_part(plan, position, building.direction);
-              const BuildingPartType type = building_part_type(part);
-
-              const gf::Vec2I map_position = town.position + block_position * (TownBuildingSize + StreetSize) + position;
-
-              gf::ConsoleStyle style;
-              style.color = building_style(type);
-              style.effect = gf::ConsoleEffect::set();
-
-              gf::console_write_picture(ground.console, map_position, part, style);
-
-              switch (type) {
-                case BuildingPartType::None:
-                case BuildingPartType::Outside:
-                  // nothing to do
-                  break;
-                case BuildingPartType::Furniture:
-                case BuildingPartType::Wall:
-                  ground.background(map_position).properties.reset(RuntimeMapCellProperty::Walkable);
-                  break;
-              }
-            }
-          }
-        }
-      }
-    }
-
-    for (const LocalityState& locality : state.map.localities) {
-      const LocalityBuildingPlan& plan = compute_locality_building_plan(locality.type, locality.number);
-      const gf::Vec2I base_position = locality.position - LocalityRadius;
-
-      for (int32_t y = 0; y < LocalityDiameter; ++y) {
-        for (int32_t x = 0; x < LocalityDiameter; ++x) {
-          const gf::Vec2I position = { x, y };
-          const char16_t part = compute_locality_building_part(plan, position, locality.direction);
-          const BuildingPartType type = building_part_type(part);
-
-          const gf::Vec2I map_position = base_position + position;
-
-          if (type != BuildingPartType::Outside) {
-            gf::ConsoleStyle style;
-            style.color = building_style(type);
-            style.effect = gf::ConsoleEffect::set();
-
-            gf::console_write_picture(ground.console, map_position, part, style);
-          } else {
-            assert(part == u'.');
-          }
-
-          switch (type) {
-            case BuildingPartType::None:
-            case BuildingPartType::Outside:
-              // nothing to do
-              break;
-            case BuildingPartType::Furniture:
-            case BuildingPartType::Wall:
-              ground.background(map_position).properties.reset(RuntimeMapCellProperty::Walkable);
-              break;
-          }
-        }
-      }
-    }
-#endif
   }
 
   namespace {

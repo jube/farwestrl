@@ -72,6 +72,10 @@ namespace fw {
 
       m_analysis.set_step(AnalysisStep::End);
       m_analysis.print_analysis();
+
+      gf::Log::info("(Data) Actors: {}, Items: {}. Things: {}", m_model.data.actors.size(), m_model.data.items.size(), m_model.data.things.size());
+      gf::Log::info("(State) Actors: {}. Items: {}. Things: {}. Doors: {}. Journal: {}.", m_model.state.actors.size(), m_model.state.items.size(), m_model.state.things.size(), m_model.state.doors.size(), m_model.state.journal.entries.size());
+
     });
   }
 

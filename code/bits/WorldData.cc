@@ -17,15 +17,12 @@ namespace fw {
 
     json.at("actors").get_to(actors);
     data_lexicon_sort(actors);
-    gf::Log::info("- Actors: {}", actors.size());
 
     json.at("items").get_to(items);
     data_lexicon_sort(items);
-    gf::Log::info("- Items: {}", items.size());
 
     json.at("things").get_to(things);
     data_lexicon_sort(things);
-    gf::Log::info("- Things: {}", things.size());
   }
 
 }
