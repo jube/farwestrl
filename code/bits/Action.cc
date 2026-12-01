@@ -157,6 +157,15 @@ namespace fw {
      * Actions
      */
 
+    // Debug
+
+    ActionResult compute_debug_action(WorldModel& model, [[maybe_unused]] ActorState& actor, const DebugAction& action)
+    {
+      gf::Log::debug("Action: {}", action.message);
+      model.update_current_task_in_queue(1);
+      return ActionResult::Success;
+    }
+
     // Idle
 
     ActionResult compute_idle_action(WorldModel& model, [[maybe_unused]] ActorState& actor, const IdleAction& action)
@@ -633,6 +642,8 @@ namespace fw {
       case ActionType::None:
         assert(false);
         return ActionResult::Success;
+      case ActionType::Debug:
+        return compute_debug_action(model, actor, action.from<ActionType::Debug>());
       case ActionType::Idle:
         return compute_idle_action(model, actor, action.from<ActionType::Idle>());
       case ActionType::Move:

@@ -3,6 +3,8 @@
 
 #include <cstdint>
 
+#include <string>
+
 #include <gf2/core/TaggedVariant.h>
 #include <gf2/core/Vec2.h>
 
@@ -15,6 +17,7 @@ namespace fw {
 
   enum class ActionType : uint16_t {
     None,
+    Debug,
     Idle,
     Move,
     Mount,
@@ -27,6 +30,10 @@ namespace fw {
     UnlockDoor,
     OpenDoor,
     CloseDoor,
+  };
+
+  struct DebugAction {
+    std::string message;
   };
 
   struct IdleAction {
@@ -81,6 +88,7 @@ namespace fw {
 
 
   using Action = gf::TaggedVariant<ActionType,
+    DebugAction,
     IdleAction,
     MoveAction,
     MountAction,
