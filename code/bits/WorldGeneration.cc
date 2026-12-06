@@ -33,6 +33,7 @@
 #include "ThingState.h"
 #include "Times.h"
 #include "WorldData.h"
+#include "WorldGeneration_Debug.h"
 #include "WorldGeneration_Places.h"
 
 namespace fw {
@@ -123,90 +124,6 @@ namespace fw {
       Basic,
       Blocks,
     };
-
-    gf::Image compute_basic_image(const BackgroundMap& state, ImageType type = ImageType::Basic) {
-      gf::Image image(WorldSize);
-
-      for (const gf::Vec2I position : image.position_range()) {
-        const MapCell& cell = state(position);
-        gf::Color color = gf::Transparent;
-
-        switch (cell.region) {
-          case MapCellBiome::None:
-            color = gf::Transparent;
-            break;
-          case MapCellBiome::Prairie:
-            color = PrairieColor;
-            break;
-          case MapCellBiome::Desert:
-            color = DesertColor;
-            break;
-          case MapCellBiome::Forest:
-            color = ForestColor;
-            break;
-          case MapCellBiome::Mountain:
-            color = MountainColor;
-            break;
-          case MapCellBiome::Underground:
-            color = DirtColor;
-            break;
-          case MapCellBiome::Building:
-            color = BuildingColor;
-            break;
-        }
-
-        if (type != ImageType::Basic) {
-          switch (cell.decoration) {
-            case MapCellDecoration::None:
-            case MapCellDecoration::FloorDown:
-            case MapCellDecoration::FloorUp:
-            case MapCellDecoration::Herb:
-            case MapCellDecoration::Cross:
-            case MapCellDecoration::Dollar:
-            case MapCellDecoration::SuitHeart:
-            case MapCellDecoration::SuitClub:
-            case MapCellDecoration::SuitDiamond:
-            case MapCellDecoration::SuitSpade:
-              // nothing
-              break;
-            case MapCellDecoration::Cactus:
-              color = gf::darker(gf::Green, 0.3f);
-              break;
-            case MapCellDecoration::RoundTable:
-            case MapCellDecoration::Table:
-              color = gf::gray(0.2f);
-              break;
-            case MapCellDecoration::Tree:
-              color = gf::darker(gf::Green, 0.7f);
-              break;
-            case MapCellDecoration::Water:
-              color = gf::Azure;
-              break;
-            case MapCellDecoration::Window:
-            case MapCellDecoration::OpaqueWindow:
-              color = gf::gray(0.75f);
-              break;
-            case MapCellDecoration::Cliff:
-              color = gf::darker(MountainColor, 0.5f);
-              break;
-            case MapCellDecoration::Rock:
-              color = RockColor;
-              break;
-            case MapCellDecoration::Wall:
-              color = gf::Black;
-              break;
-            case MapCellDecoration::HorizontalDoor:
-            case MapCellDecoration::VerticalDoor:
-              color = gf::Gray;
-              break;
-            }
-        }
-
-        image.put_pixel(position, color);
-      }
-
-      return image;
-    }
 
     /*
      * Step 1. Generate a raw map.
@@ -496,11 +413,6 @@ namespace fw {
         }
       }
 
-      if constexpr (Debug) {
-        gf::Image image = compute_basic_image(state.ground);
-        image.save_to_file("00_outline.png");
-      }
-
       return state;
     }
 
@@ -626,11 +538,6 @@ namespace fw {
         } else if (state.ground(position).region == MapCellBiome::Mountain && is_on_side(position)) {
           state.ground(position).decoration = MapCellDecoration::Cliff;
         }
-      }
-
-      if constexpr (Debug) {
-        gf::Image image = compute_basic_image(state.ground, ImageType::Blocks);
-        image.save_to_file("01_blocks.png");
       }
 
     }
@@ -911,12 +818,6 @@ namespace fw {
 
       gf::Log::info("Localities generated after {} rounds", locality_rounds);
 
-      if constexpr (Debug) {
-        gf::Image image = compute_basic_image(state.ground, ImageType::Blocks);
-        image = compute_image_add_towns_and_localities(image, places);
-        image.save_to_file("02_places.png");
-      }
-
       return places;
     }
 
@@ -1009,19 +910,19 @@ namespace fw {
         }
       }
 
-      if constexpr (Debug) {
-        gf::Image image(grid.size());
-
-        for (const gf::Vec2I position : image.position_range()) {
-          if (grid.walkable(position)) {
-            image.put_pixel(position, gf::White);
-          } else {
-            image.put_pixel(position, gf::Black);
-          }
-        }
-
-        image.save_to_file("03_railways_alt.png");
-      }
+      // if constexpr (Debug) {
+      //   gf::Image image(grid.size());
+      //
+      //   for (const gf::Vec2I position : image.position_range()) {
+      //     if (grid.walkable(position)) {
+      //       image.put_pixel(position, gf::White);
+      //     } else {
+      //       image.put_pixel(position, gf::Black);
+      //     }
+      //   }
+      //
+      //   image.save_to_file("03_railways_alt.png");
+      // }
 
       std::vector<std::vector<gf::Vec2I>> paths;
 
@@ -1125,13 +1026,6 @@ namespace fw {
             cell.decoration = MapCellDecoration::None;
           }
         }
-      }
-
-      if constexpr (Debug) {
-        gf::Image image = compute_basic_image(state.ground, ImageType::Blocks);
-        image = compute_image_add_towns_and_localities(image, places);
-        image = compute_image_add_network(image, network);
-        image.save_to_file("03_railways.png");
       }
 
       gf::Log::info("Railway length: {}", network.railway.size() * ReducedFactor);
@@ -1256,12 +1150,6 @@ namespace fw {
         network.roads.push_back(to_map(position));
       }
 
-      if constexpr (Debug) {
-        gf::Image image = compute_basic_image(state.ground, ImageType::Blocks);
-        image = compute_image_add_towns_and_localities(image, places);
-        image = compute_image_add_network(image, network);
-        image.save_to_file("04_roads.png");
-      }
     }
 
     /*
@@ -1663,46 +1551,6 @@ namespace fw {
       gf::Vec2I exit;
     };
 
-    gf::Image compute_image_add_cave_accesses(const gf::Image& original, const MapState& state)
-    {
-      gf::Image image(original);
-
-      for (const gf::Vec2I position : image.position_range()) {
-        const MapCell& cell = state.ground(position);
-
-        switch (cell.decoration) {
-          case MapCellDecoration::FloorDown:
-            image.put_pixel(position, gf::Yellow);
-            break;
-          default:
-            break;
-        }
-
-      }
-
-      return image;
-    }
-
-    gf::Image compute_underground_image_add_cave_accesses(const gf::Image& original, const MapState& state)
-    {
-      gf::Image image(original);
-
-      for (const gf::Vec2I position : image.position_range()) {
-        const MapCell& cell = state.underground(position);
-
-        switch (cell.decoration) {
-          case MapCellDecoration::FloorUp:
-            image.put_pixel(position, gf::Orange);
-            break;
-          default:
-            break;
-        }
-
-      }
-
-      return image;
-    }
-
     CaveAccess compute_underground_cave_access(MapState& state, const WorldRegion& region, gf::Random* random)
     {
       for (;;) {
@@ -1892,18 +1740,6 @@ namespace fw {
         }
       }
 
-      if constexpr (Debug) {
-        gf::Image image = compute_basic_image(state.ground, ImageType::Blocks);
-        // image = compute_image_add_towns_and_localities(image, places);
-        // image = compute_image_add_railways(image, network);
-        image = compute_image_add_cave_accesses(image, state);
-        image.save_to_file("06_accesses.png");
-
-        gf::Image underground_image = compute_basic_image(state.underground, ImageType::Blocks);
-        underground_image = compute_underground_image_add_cave_accesses(underground_image, state);
-        underground_image.save_to_file("06_access_underground.png");
-      }
-
     }
 
     /*
@@ -2087,9 +1923,17 @@ namespace fw {
     state.map = generate_outline(raw, random, rivers);
     gf::Log::info("- outline ({:g}s)", clock.elapsed_time().as_seconds());
 
+    if constexpr (Debug) {
+      export_world_state("00_outline.png", state, Floor::Ground);
+    }
+
     analysis.set_step(AnalysisStep::Moutains);
     generate_mountains(state.map, random);
     gf::Log::info("- moutains ({:g}s)", clock.elapsed_time().as_seconds());
+
+    if constexpr (Debug) {
+      export_world_state("01_moutains.png", state, Floor::Ground);
+    }
 
     analysis.set_step(AnalysisStep::Towns);
     const WorldPlaces places = generate_places(state.map, random);
@@ -2099,14 +1943,26 @@ namespace fw {
     state.network = generate_network(raw, state.map, places, random);
     gf::Log::info("- network ({:g}s)", clock.elapsed_time().as_seconds());
 
+    if constexpr (Debug) {
+      export_world_state("03_network.png", state, Floor::Ground);
+    }
+
     analysis.set_step(AnalysisStep::Roads);
     generate_roads(raw, state.map, state.network, places);
     gf::Log::info("- roads ({:g}s)", clock.elapsed_time().as_seconds());
+
+    if constexpr (Debug) {
+      export_world_state("04_roads.png", state, Floor::Ground);
+    }
 
     analysis.set_step(AnalysisStep::Buildings);
     generate_towns(state, places, data, random);
     generate_localities(state.map, places, random);
     gf::Log::info("- towns and localities ({:g}s)", clock.elapsed_time().as_seconds());
+
+    if constexpr (Debug) {
+      export_world_state("05_places.png", state, Floor::Ground);
+    }
 
     analysis.set_step(AnalysisStep::Regions);
     const WorldRegions regions = compute_regions(state.map);
@@ -2115,6 +1971,11 @@ namespace fw {
     analysis.set_step(AnalysisStep::Underground);
     compute_underground(state.map, regions, random);
     gf::Log::info("- underground ({:g}s)", clock.elapsed_time().as_seconds());
+
+    if constexpr (Debug) {
+      export_world_state("06_ground.png", state, Floor::Ground);
+      export_world_state("06_underground.png", state, Floor::Underground);
+    }
 
     analysis.set_step(AnalysisStep::Hero);
 
@@ -2171,6 +2032,11 @@ namespace fw {
     // state.add_message(fmt::format("Hello <style=character>{}</>!", human.name));
 
     gf::Log::info("- actors ({:g}s)", clock.elapsed_time().as_seconds());
+
+    if constexpr (Debug) {
+      export_world_state("07_actors_ground.png", state, Floor::Ground);
+      export_world_state("07_actors_underground.png", state, Floor::Underground);
+    }
 
     return state;
   }
