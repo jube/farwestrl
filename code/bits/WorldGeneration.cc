@@ -23,7 +23,6 @@
 #include "ActorData.h"
 #include "ActorGeneration.h"
 #include "ActorState.h"
-#include "Colors.h"
 #include "Date.h"
 #include "ItemState.h"
 #include "MapCell.h"
@@ -48,8 +47,7 @@ namespace fw {
 
     constexpr float RiverMinMoisture = 0.2f;
     constexpr float RiverSourceMinMoisture = 0.7f;
-    constexpr int RiverMouthMinDistance = 3000;
-    constexpr int RiverSourceMinDistance = 1500;
+    constexpr int RiverSourceMaxTries = 10000;
     constexpr float RiverSlopeFactor = 10000.0f;
     constexpr int RiverRadiusMin = 12;
     constexpr int RiverRadiusMax = RiverRadiusMin + 10;
@@ -119,11 +117,6 @@ namespace fw {
     {
       return position / ReducedFactor;
     }
-
-    enum class ImageType : uint8_t {
-      Basic,
-      Blocks,
-    };
 
     /*
      * Step 1. Generate a raw map.
@@ -211,14 +204,60 @@ namespace fw {
       std::vector<gf::Vec2I> path;
     };
 
+    std::tuple<gf::RectI, gf::RectI, gf::RectI> generate_source_and_out(gf::Random* random)
+    {
+      constexpr int Block9 = WorldBasicSize / 9;
+
+      const gf::Direction direction = static_cast<gf::Direction>(random->compute_uniform_integer<int8_t>(4));
+
+      switch (direction) {
+      case gf::Direction::Center:
+        assert(false);
+        break;
+      case gf::Direction::Up:
+        return {
+          gf::RectI::from_position_size({ 1 * Block9, 5 * Block9 }, { 2 * Block9, 3 * Block9 }),
+          gf::RectI::from_position_size({ 6 * Block9, 5 * Block9 }, { 2 * Block9, 3 * Block9 }),
+          gf::RectI::from_position_size({ 2 * Block9, 0 }, { 5 * Block9, 1 })
+        };
+      case gf::Direction::Right:
+        return {
+          gf::RectI::from_position_size({ 1 * Block9, 1 * Block9 }, { 3 * Block9, 2 * Block9 }),
+          gf::RectI::from_position_size({ 1 * Block9, 6 * Block9 }, { 3 * Block9, 2 * Block9 }),
+          gf::RectI::from_position_size({ WorldBasicSize - 1, 2 * Block9 }, { 1, 5 * Block9 })
+        };
+      case gf::Direction::Down:
+        return {
+          gf::RectI::from_position_size({ 1 * Block9, 1 * Block9 }, { 2 * Block9, 3 * Block9 }),
+          gf::RectI::from_position_size({ 6 * Block9, 1 * Block9 }, { 2 * Block9, 3 * Block9 }),
+          gf::RectI::from_position_size({ 2 * Block9, WorldBasicSize - 1 }, { 5 * Block9, 1 })
+        };
+      case gf::Direction::Left:
+        return {
+          gf::RectI::from_position_size({ 5 * Block9, 1 * Block9 }, { 3 * Block9, 2 * Block9 }),
+          gf::RectI::from_position_size({ 5 * Block9, 6 * Block9 }, { 3 * Block9, 2 * Block9 }),
+          gf::RectI::from_position_size({ 0, 2 * Block9 }, { 1, 5 * Block9 })
+        };
+      }
+
+      assert(false);
+      return {
+        gf::RectI::from_position_size({ 1 * Block9, 5 * Block9 }, { 2 * Block9, 3 * Block9 }),
+        gf::RectI::from_position_size({ 6 * Block9, 5 * Block9 }, { 2 * Block9, 3 * Block9 }),
+        gf::RectI::from_position_size({ 2 * Block9, 0 }, { 5 * Block9, 1 })
+      };
+    }
+
     std::vector<River> generate_rivers(const RawWorld& raw, gf::Random* random)
     {
       std::vector<River> rivers;
 
-      auto compute_random_source = [&]() {
-        constexpr gf::RectI area = gf::RectI::from_size(WorldSize).shrink_by(WorldBasicSize / 4);
+      auto [ area_source1, area_source2, area_out ] = generate_source_and_out(random);
 
-        for (;;) {
+      std::array<gf::Vec2I, 3> points;
+
+      auto compute_random_source = [&](gf::RectI area) {
+        for (int i = 0; i < RiverSourceMaxTries; ++i) {
           const gf::Vec2I source = random->compute_position(area);
           const float moisture = raw(source).moisture;
 
@@ -226,59 +265,13 @@ namespace fw {
             return source;
           }
         }
+
+        return random->compute_position(area);
       };
 
-      auto compute_random_out = [&]() {
-        constexpr gf::RectI area = gf::RectI::from_size(WorldSize).shrink_by(WorldBasicSize / 8);
-        gf::Vec2I out = random->compute_position(area);
-
-        if (random->compute_bernoulli(0.5)) {
-          // push it horizontally
-          if (random->compute_bernoulli(0.5)) {
-            out.x = 0;
-          } else {
-            out.x = WorldBasicSize - 1;
-          }
-        } else {
-          // push it vertically
-          if (random->compute_bernoulli(0.5)) {
-            out.y = 0;
-          } else {
-            out.y = WorldBasicSize - 1;
-          }
-        }
-
-        return out;
-      };
-
-      // compute river points
-
-      std::array<gf::Vec2I, 3> points;
-      std::size_t round = 0;
-
-      for (;;) {
-        points[0] = compute_random_out();
-        points[1] = compute_random_source();
-        points[2] = compute_random_source();
-
-        ++round;
-
-        if (gf::square_distance(points[0], points[1]) < gf::square(RiverMouthMinDistance)) {
-          continue;
-        }
-
-        if (gf::square_distance(points[0], points[2]) < gf::square(RiverMouthMinDistance)) {
-          continue;
-        }
-
-        if (gf::square_distance(points[1], points[2]) < gf::square(RiverSourceMinDistance)) {
-          continue;
-        }
-
-        break;
-      }
-
-      gf::Log::debug("\tFound river points after {} rounds", round);
+      points[0] = random->compute_position(area_out);
+      points[1] = compute_random_source(area_source1);
+      points[2] = compute_random_source(area_source2);
 
       // compute the rivers
 
