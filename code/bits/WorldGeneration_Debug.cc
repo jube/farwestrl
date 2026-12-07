@@ -8,6 +8,7 @@
 #include <gf2/core/Image.h>
 
 #include "Colors.h"
+#include "LandscapeState.h"
 #include "Settings.h"
 #include "WorldState.h"
 
@@ -82,6 +83,21 @@ namespace fw {
       return std::nullopt;
     }
 
+    gf::Color locality_color(LocalityType type)
+    {
+      switch (type) {
+        case LocalityType::Farm:
+          return gf::Chartreuse;
+        case LocalityType::Camp:
+          return gf::Cerulean;
+        case LocalityType::Village:
+          return gf::Vermilion;
+      }
+
+      assert(false);
+      return gf::Black;
+    }
+
   }
 
   void export_world_state(const std::filesystem::path& name, const WorldState& state, Floor floor)
@@ -96,6 +112,32 @@ namespace fw {
       const MapCell& cell = map(position);
       const gf::Color color = decoration_color(cell.decoration).value_or(biome_color(cell.region));
       image.put_pixel(position, color);
+    }
+
+    // landscape
+
+    auto put_landscape = [&](const auto& point, int diameter, gf::Color base_color)
+    {
+      const gf::RectI space = gf::RectI::from_center_size(point.position, { diameter, diameter });
+
+      for (const gf::Vec2I position : gf::rectangle_range(space)) {
+        const MapCell& cell = map(position);
+        const gf::Color color = decoration_color(cell.decoration).value_or(base_color);
+        image.put_pixel(position, color);
+      }
+    };
+
+    if (floor == Floor::Ground) {
+      for (const TownState& town : state.map.landscape.towns) {
+        put_landscape(town, TownDiameter, gf::Purple);
+      }
+
+      for (const LocalityState& locality : state.map.landscape.localities) {
+        put_landscape(locality, LocalityDiameter, locality_color(locality.type));
+      }
+
+      // TODO: sections
+
     }
 
     // network

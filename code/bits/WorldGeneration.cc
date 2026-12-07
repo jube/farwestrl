@@ -608,44 +608,6 @@ namespace fw {
 
     };
 
-    gf::Image compute_image_add_towns_and_localities(const gf::Image& original, const WorldPlaces& places)
-    {
-      gf::Image image(original);
-
-      for (const OuterTown& town : places.towns) {
-        const gf::RectI town_space = gf::RectI::from_center_size(to_map(town.center), { TownDiameter, TownDiameter });
-
-        for (const gf::Vec2I position : gf::rectangle_range(town_space)) {
-          image.put_pixel(position, gf::Purple);
-        }
-      }
-
-      for (const OuterLocality& locality : places.localities) {
-        const gf::RectI locality_space = gf::RectI::from_center_size(to_map(locality.center), { LocalityDiameter, LocalityDiameter });
-
-        gf::Color color = gf::Black;
-
-        switch (locality.type) {
-          case LocalityType::Farm:
-            color = gf::Chartreuse;
-            break;
-          case LocalityType::Camp:
-            color = gf::Cerulean;
-            break;
-          case LocalityType::Village:
-            color = gf::Vermilion;
-            break;
-        }
-
-        for (const gf::Vec2I position : gf::rectangle_range(locality_space)) {
-          image.put_pixel(position, color);
-        }
-      }
-
-      return image;
-    }
-
-
     bool can_have_place(const MapState& state, gf::Vec2I position, int32_t radius)
     {
       assert(state.ground.valid(position));
@@ -817,21 +779,6 @@ namespace fw {
     /*
      * Step 4. Generate railway
      */
-
-    gf::Image compute_image_add_network(const gf::Image& original, const NetworkState& network)
-    {
-      gf::Image image(original);
-
-      for (const gf::Vec2I position : network.railway) {
-        image.put_pixel(position, gf::Black);
-      }
-
-      for (const gf::Vec2I position : network.roads) {
-        image.put_pixel(position, gf::Gray);
-      }
-
-      return image;
-    }
 
     gf::GridMap compute_basic_grid(const MapState& state)
     {
