@@ -129,7 +129,7 @@ namespace fw {
         draw_actor(actor.component.from<ActorType::Human>().location, gf::Red);
         break;
       case ActorType::Animal:
-        draw_actor(actor.component.from<ActorType::Animal>().location, gf::Green);
+        draw_actor(actor.component.from<ActorType::Animal>().location, gf::Orange);
         break;
       case ActorType::Group:
         break;
@@ -146,7 +146,7 @@ namespace fw {
 
     for (const ThingState& thing : state.things) {
       if (thing.location.floor == floor) {
-        image.put_pixel(thing.location.position, gf::Cerulean);
+        image.put_pixel(thing.location.position, gf::Violet);
       }
     }
 
