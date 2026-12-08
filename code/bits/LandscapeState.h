@@ -19,7 +19,7 @@ namespace fw {
   constexpr int32_t TownDiameter = 2 * TownRadius + 1;
 
   struct TownState {
-    gf::Vec2I position;
+    gf::Vec2I position = { -1, -1 };
   };
 
   template<typename Archive>
@@ -41,7 +41,7 @@ namespace fw {
   };
 
   struct LocalityState {
-    gf::Vec2I position;
+    gf::Vec2I position = { -1, -1 };
     LocalityType type;
   };
 
@@ -51,9 +51,12 @@ namespace fw {
     return ar | state.position | state.type;
   }
 
+  constexpr int32_t SectionRadius = 10;
+  constexpr int32_t SectionDiameter = 2 * SectionRadius + 1;
+
   enum class SectionType : uint8_t {
-    Camp,
     Hut,
+    MinerCamp,
     Lake,
     Rocks,
   };
@@ -61,7 +64,6 @@ namespace fw {
   struct SectionState {
     gf::Vec2I position;
     SectionType type;
-
   };
 
   template<typename Archive>
@@ -73,8 +75,8 @@ namespace fw {
   struct LandscapeState {
     std::array<TownState, TownsCount> towns;
     std::array<LocalityState, LocalityCount> localities;
-    std::vector<SectionType> ground_sections;
-    std::vector<SectionType> underground_sections;
+    std::vector<SectionState> ground_sections;
+    std::vector<SectionState> underground_sections;
   };
 
   template<typename Archive>

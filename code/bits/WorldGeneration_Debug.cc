@@ -118,6 +118,10 @@ namespace fw {
 
     auto put_landscape = [&](const auto& point, int diameter, gf::Color base_color)
     {
+      if (point.position == gf::vec(-1, -1)) {
+        return;
+      }
+
       const gf::RectI space = gf::RectI::from_center_size(point.position, { diameter, diameter });
 
       for (const gf::Vec2I position : gf::rectangle_range(space)) {
@@ -136,8 +140,13 @@ namespace fw {
         put_landscape(locality, LocalityDiameter, locality_color(locality.type));
       }
 
-      // TODO: sections
-
+      for (const SectionState& section : state.map.landscape.ground_sections) {
+        put_landscape(section, SectionDiameter, gf::Aquamarine);
+      }
+    } else if (floor == Floor::Underground) {
+      for (const SectionState& section : state.map.landscape.underground_sections) {
+        put_landscape(section, SectionDiameter, gf::Aquamarine);
+      }
     }
 
     // network

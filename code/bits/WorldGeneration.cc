@@ -25,6 +25,7 @@
 #include "ActorState.h"
 #include "Date.h"
 #include "ItemState.h"
+#include "LandscapeState.h"
 #include "MapCell.h"
 #include "MapCellBiome.h"
 #include "MapState.h"
@@ -1878,6 +1879,14 @@ namespace fw {
     analysis.set_step(AnalysisStep::Towns);
     const WorldPlaces places = generate_places(state.map, random);
     gf::Log::info("- places ({:g}s)", clock.elapsed_time().as_seconds());
+
+    for (std::size_t i = 0; i < TownsCount; ++i) {
+      state.map.landscape.towns[i].position = to_map(places.towns[i].center);
+    }
+
+    for (std::size_t i = 0; i < LocalityCount; ++i) {
+      state.map.landscape.localities[i] = { .position = to_map(places.localities[i].center), .type = places.localities[i].type };
+    }
 
     analysis.set_step(AnalysisStep::Rails);
     state.network = generate_network(raw, state.map, places, random);
