@@ -125,6 +125,10 @@ namespace fw {
       const gf::RectI space = gf::RectI::from_center_size(point.position, { diameter, diameter });
 
       for (const gf::Vec2I position : gf::rectangle_range(space)) {
+        if (!map.valid(position)) {
+          continue; // !!!
+        }
+
         const MapCell& cell = map(position);
         const gf::Color color = decoration_color(cell.decoration).value_or(base_color);
         image.put_pixel(position, color);
@@ -140,7 +144,11 @@ namespace fw {
         put_landscape(locality, LocalityDiameter, locality_color(locality.type));
       }
 
-      for (const SectionState& section : state.map.landscape.ground_sections) {
+      for (const SectionState& section : state.map.landscape.prairie_sections) {
+        put_landscape(section, SectionDiameter, gf::Aquamarine);
+      }
+
+      for (const SectionState& section : state.map.landscape.forest_sections) {
         put_landscape(section, SectionDiameter, gf::Aquamarine);
       }
     } else if (floor == Floor::Underground) {

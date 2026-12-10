@@ -75,14 +75,15 @@ namespace fw {
   struct LandscapeState {
     std::array<TownState, TownsCount> towns;
     std::array<LocalityState, LocalityCount> localities;
-    std::vector<SectionState> ground_sections;
+    std::vector<SectionState> prairie_sections;
+    std::vector<SectionState> forest_sections;
     std::vector<SectionState> underground_sections;
   };
 
   template<typename Archive>
   Archive& operator|(Archive& ar, gf::MaybeConst<LandscapeState, Archive>& state)
   {
-    return ar | state.towns | state.localities | state.ground_sections | state.underground_sections;
+    return ar | state.towns | state.localities | state.prairie_sections | state.forest_sections | state.underground_sections;
   }
 
 }

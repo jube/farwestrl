@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <queue>
+#include <ranges>
 #include <string_view>
 
 #include <gf2/core/Array2D.h>
@@ -69,12 +70,17 @@ namespace fw {
 
 
     constexpr int32_t ReducedFactor = 3;
+    constexpr gf::RectI ReducedWorld = gf::RectI::from_size(WorldSize / ReducedFactor);
 
     constexpr int32_t ReducedTownDiameter = TownDiameter / ReducedFactor;
     constexpr int32_t TownMinDistanceFromOther = 1500;
 
     constexpr int32_t ReducedLocalityDiameter = LocalityDiameter / ReducedFactor;
     constexpr int32_t LocalityMinDistanceFromOther = 250;
+
+    constexpr int MaxSectionMiss = 20000;
+    constexpr int32_t SectionMinDistanceFromTowns = 300;
+    constexpr int32_t SectionMinDistanceFromOther = 150;
 
     constexpr int32_t RailSpacing = 2;
 
@@ -537,6 +543,156 @@ namespace fw {
     }
 
     /*
+     * Step 3. Generate landscape (places)
+     */
+
+    bool is_place_available(const MapState& state, gf::Vec2I position, int32_t radius, MapCellBiome expected_biome, Floor floor)
+    {
+      const BackgroundMap& map = state.from_floor(floor);
+
+      assert(map.valid(position));
+
+      if (map(position).region != expected_biome) {
+        return false;
+      }
+
+      for (const gf::Vec2I neighbor : map.square_range(position, radius)) {
+        if (!map.valid(neighbor)) {
+          return false;
+        }
+
+        const MapCell& cell = map(neighbor);
+
+        if (cell.region != expected_biome) {
+          return false;
+        }
+
+        if (cell.decoration == MapCellDecoration::Water) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    template<typename T, std::size_t N>
+    std::span<const T> to_span(const std::array<T, N>& array)
+    {
+      return { array.data(), array.size() };
+    }
+
+    template<typename T>
+    std::span<const T> to_span(const std::vector<T>& array)
+    {
+      return { array.data(), array.size() };
+    }
+
+    template<typename T>
+    int32_t min_distance_to(gf::Vec2I position, std::span<T> others)
+    {
+      int32_t min_distance = std::numeric_limits<int32_t>::max();
+
+      for (const T& other : others) {
+        if (position == other.position) {
+          continue;
+        }
+
+        const int32_t distance = gf::manhattan_distance(position, other.position);
+        assert(distance > 0);
+        min_distance = std::min(min_distance, distance);
+      }
+
+      return min_distance;
+    }
+
+    template<typename T, typename U>
+    int32_t min_distance_between(std::span<T> first_set, std::span<U> second_set)
+    {
+      int32_t min_distance = std::numeric_limits<int32_t>::max();
+
+      for (const T& first : first_set) {
+        const int32_t distance = min_distance_to(first.position, second_set);
+        min_distance = std::min(min_distance, distance);
+      }
+
+      return min_distance;
+    }
+
+
+    LandscapeState generate_landscape(const MapState& state, gf::Random* random)
+    {
+      LandscapeState landscape;
+
+      // generate towns
+
+      for (;;) {
+        for (TownState& town : landscape.towns) {
+          do {
+            town.position = to_map(random->compute_position(ReducedWorld));
+          } while (!is_place_available(state, town.position, TownRadius + RailSpacing * ReducedFactor, MapCellBiome::Prairie, Floor::Ground));
+        }
+
+        const int32_t distance = min_distance_between(to_span(landscape.towns), to_span(landscape.towns));
+
+        if (distance > TownMinDistanceFromOther) {
+          break;
+        }
+      }
+
+      // generate localities
+
+      for (;;) {
+        for (LocalityState& locality : landscape.localities) {
+          do {
+            locality.position = to_map(random->compute_position(ReducedWorld));
+          } while (!is_place_available(state, locality.position, LocalityRadius, MapCellBiome::Prairie, Floor::Ground));
+        }
+
+        const int32_t distance_from_towns = min_distance_between(to_span(landscape.localities), to_span(landscape.towns));
+        const int32_t distance_from_localities = min_distance_between(to_span(landscape.localities), to_span(landscape.localities));
+        const int32_t distance = std::min(distance_from_towns, distance_from_localities);
+
+        if (distance > LocalityMinDistanceFromOther) {
+          break;
+        }
+      }
+
+      // generate sections
+
+      auto add_sections_to = [&](std::vector<SectionState>& sections, MapCellBiome biome, Floor floor)
+      {
+        int missed = 0;
+
+        while (missed < MaxSectionMiss) {
+          SectionState section = {};
+
+          do {
+            section.position = to_map(random->compute_position(ReducedWorld));
+          } while (!is_place_available(state, section.position, SectionRadius, biome, floor));
+
+          const int32_t distance_from_towns = min_distance_to(section.position, to_span(landscape.towns));
+          const int32_t distance_from_localities = min_distance_to(section.position, to_span(landscape.localities));
+          const int32_t distance_from_sections = min_distance_to(section.position, to_span(sections));
+
+          const int32_t distance = std::min(distance_from_localities, distance_from_sections);
+
+          if (distance_from_towns > SectionMinDistanceFromTowns && distance > SectionMinDistanceFromOther) {
+            sections.push_back(section);
+          } else {
+            ++missed;
+          }
+        }
+      };
+
+      add_sections_to(landscape.prairie_sections, MapCellBiome::Prairie, Floor::Ground);
+      add_sections_to(landscape.forest_sections, MapCellBiome::Forest, Floor::Ground);
+
+      gf::Log::info("Sections: ground {} forest {}", landscape.prairie_sections.size(), landscape.forest_sections.size());
+
+      return landscape;
+    }
+
+    /*
      * Step 3. Generate towns and localities.
      *
      */
@@ -609,64 +765,15 @@ namespace fw {
 
     };
 
-    bool can_have_place(const MapState& state, gf::Vec2I position, int32_t radius)
-    {
-      assert(state.ground.valid(position));
-
-      if (state.ground(position).region != MapCellBiome::Prairie) {
-        return false;
-      }
-
-      for (const gf::Vec2I neighbor : state.ground.square_range(position, radius)) {
-        if (!state.ground.valid(neighbor)) {
-          return false;
-        }
-
-        const MapCell& cell = state.ground(neighbor);
-
-        if (cell.region != MapCellBiome::Prairie) {
-          return false;
-        }
-
-        if (cell.decoration == MapCellDecoration::Water) {
-          return false;
-        }
-      }
-
-      return true;
-    }
-
     WorldPlaces generate_places(const MapState& state, gf::Random* random)
     {
-      constexpr gf::RectI reduced_world_rectangle = gf::RectI::from_size(WorldSize / ReducedFactor);
-
       WorldPlaces places = {};
 
       // first generate towns
 
-      int town_rounds = 0;
-
-      for (;;) {
-        [[maybe_unused]] int tries = 0;
-
-        for (OuterTown& town : places.towns) {
-          do {
-            town.center = random->compute_position(reduced_world_rectangle);
-            ++tries;
-          } while (!can_have_place(state, to_map(town.center), TownRadius + RailSpacing * ReducedFactor));
-        }
-
-        const int32_t min_distance = places.min_distance_between_towns();
-        // gf::Log::info("Found potential towns after {} tries with min distance {}", tries, min_distance);
-
-        ++town_rounds;
-
-        if (min_distance * ReducedFactor > TownMinDistanceFromOther) {
-          break;
-        }
+      for (auto [ index, town ] : std::views::enumerate(places.towns)) {
+        town.center = to_reduced(state.landscape.towns[index].position);
       }
-
-      gf::Log::info("Towns generated after {} rounds", town_rounds);
 
       // compute rail arrival/departure
 
@@ -723,26 +830,8 @@ namespace fw {
 
       // second generate localities
 
-      int locality_rounds = 0;
-
-      for (;;) {
-        [[maybe_unused]] int tries = 0;
-
-        for (OuterLocality& locality : places.localities) {
-          do {
-            locality.center = random->compute_position(reduced_world_rectangle);
-            ++tries;
-          } while (!can_have_place(state, to_map(locality.center), LocalityRadius));
-        }
-
-        const int32_t min_distance = places.min_distance_between_towns_and_localities();
-        // gf::Log::info("Found potential locality after {} tries with min distance {}", tries, min_distance);
-
-        ++locality_rounds;
-
-        if (min_distance * ReducedFactor > LocalityMinDistanceFromOther) {
-          break;
-        }
+      for (auto [ index, locality ] : std::views::enumerate(places.localities)) {
+        locality.center = to_reduced(state.landscape.localities[index].position);
       }
 
       // determine villages
@@ -771,8 +860,6 @@ namespace fw {
         assert(iterator->type != LocalityType::Village);
         iterator->type = LocalityType::Camp;
       }
-
-      gf::Log::info("Localities generated after {} rounds", locality_rounds);
 
       return places;
     }
@@ -1877,6 +1964,7 @@ namespace fw {
     }
 
     analysis.set_step(AnalysisStep::Towns);
+    state.map.landscape = generate_landscape(state.map, random);
     const WorldPlaces places = generate_places(state.map, random);
     gf::Log::info("- places ({:g}s)", clock.elapsed_time().as_seconds());
 
@@ -1886,6 +1974,10 @@ namespace fw {
 
     for (std::size_t i = 0; i < LocalityCount; ++i) {
       state.map.landscape.localities[i] = { .position = to_map(places.localities[i].center), .type = places.localities[i].type };
+    }
+
+    if constexpr (Debug) {
+      export_world_state("02_landscape.png", state, Floor::Ground);
     }
 
     analysis.set_step(AnalysisStep::Rails);
