@@ -45,6 +45,7 @@ namespace fw {
 
     constexpr float WorldNoiseScale = WorldBasicSize / 256.0;
 
+    constexpr gf::RectI WorldArea = gf::RectI::from_size(WorldSize);
     constexpr int32_t WorldPaddingSize = 150;
 
     constexpr float RiverMinMoisture = 0.2f;
@@ -556,10 +557,14 @@ namespace fw {
         return false;
       }
 
+      const int32_t diameter = 2 * radius + 1;
+
+      if (!WorldArea.contains(gf::RectI::from_center_size(position, { diameter, diameter }))) {
+        return false;
+      }
+
       for (const gf::Vec2I neighbor : map.square_range(position, radius)) {
-        if (!map.valid(neighbor)) {
-          return false;
-        }
+        assert(map.valid(neighbor));
 
         const MapCell& cell = map(neighbor);
 

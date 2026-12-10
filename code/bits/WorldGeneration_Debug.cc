@@ -125,10 +125,7 @@ namespace fw {
       const gf::RectI space = gf::RectI::from_center_size(point.position, { diameter, diameter });
 
       for (const gf::Vec2I position : gf::rectangle_range(space)) {
-        if (!map.valid(position)) {
-          continue; // !!!
-        }
-
+        assert(map.valid(position));
         const MapCell& cell = map(position);
         const gf::Color color = decoration_color(cell.decoration).value_or(base_color);
         image.put_pixel(position, color);
