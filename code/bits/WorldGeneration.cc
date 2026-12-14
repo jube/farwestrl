@@ -736,152 +736,6 @@ namespace fw {
     }
 
     /*
-     * Step 3. Generate towns and localities.
-     *
-     */
-
-    struct OuterTown {
-      gf::Vec2I center;
-      gf::Vec2I rail_arrival;
-      gf::Vec2I rail_departure;
-      gf::Vec2I road_from_prev;
-      gf::Vec2I road_to_next;
-    };
-
-    struct OuterLocality {
-      gf::Vec2I center;
-      LocalityType type = LocalityType::Farm;
-      int32_t distance = 0;
-    };
-
-    struct WorldPlaces {
-      std::array<OuterTown, TownsCount> towns;
-      std::array<OuterLocality, LocalityCount> localities;
-
-      int32_t min_distance_between_towns() const
-      {
-        std::span<const OuterTown> other_towns(towns.data(), towns.size());
-
-        int32_t min_distance = std::numeric_limits<int32_t>::max();
-
-        for (const OuterTown& town : towns) {
-          other_towns = other_towns.subspan<1>();
-          const int32_t distance = min_distance_to(town.center, other_towns);
-          min_distance = std::min(min_distance, distance);
-        }
-
-        return min_distance;
-      }
-
-      int32_t min_distance_between_towns_and_localities() const
-      {
-        std::span<const OuterTown> other_towns(towns.data(), towns.size());
-        std::span<const OuterLocality> other_localities(localities.data(), localities.size());
-
-        int32_t min_distance = std::numeric_limits<int32_t>::max();
-
-        for (const OuterLocality& locality : localities) {
-          other_localities = other_localities.subspan<1>();
-          const int32_t distance_to_localities = min_distance_to(locality.center, other_localities);
-          const int32_t distance_to_towns = min_distance_to(locality.center, other_towns);
-          min_distance = std::min({ min_distance, distance_to_localities, distance_to_towns });
-        }
-
-        return min_distance;
-      }
-
-      template<typename T>
-      int32_t min_distance_to(gf::Vec2I origin, std::span<const T> others) const
-      {
-        int32_t min_distance = std::numeric_limits<int32_t>::max();
-
-        for (const T& other : others) {
-          int32_t distance = gf::manhattan_distance(origin, other.center);
-
-          if (distance > 0) {
-            min_distance = std::min(min_distance, distance);
-          }
-        }
-
-        return min_distance;
-      }
-
-    };
-
-    WorldPlaces generate_places(const MapState& state, gf::Random* random)
-    {
-      WorldPlaces places = {};
-
-      // first generate towns
-
-      for (auto [ index, town ] : std::views::enumerate(places.towns)) {
-        town.center = to_reduced(state.landscape.towns[index].position);
-      }
-
-      // compute rail arrival/departure
-
-      for (OuterTown& town : places.towns) {
-        const gf::RectI town_space = gf::RectI::from_center_size(town.center, { ReducedTownDiameter, ReducedTownDiameter });
-        const gf::Direction direction = gf::direction(gf::angle<float>(WorldCenter - to_map(town.center)));
-
-        auto put_rail_at = [&](gf::Orientation orientation) {
-          return town_space.position_at(orientation) + RailSpacing * gf::displacement(orientation);
-        };
-
-        auto put_road_at = [&](gf::Orientation orientation) {
-          return town_space.position_at(orientation);
-        };
-
-        switch (direction) {
-          case gf::Direction::Up:
-            town.rail_arrival = put_rail_at(gf::Orientation::NorthEast);
-            town.rail_departure = put_rail_at(gf::Orientation::NorthWest);
-            town.road_from_prev = put_road_at(gf::Orientation::East);
-            town.road_to_next = put_road_at(gf::Orientation::West);
-            break;
-          case gf::Direction::Right:
-            town.rail_arrival = put_rail_at(gf::Orientation::SouthEast);
-            town.rail_departure = put_rail_at(gf::Orientation::NorthEast);
-            town.road_from_prev = put_road_at(gf::Orientation::South);
-            town.road_to_next = put_road_at(gf::Orientation::North);
-            break;
-          case gf::Direction::Down:
-            town.rail_arrival = put_rail_at(gf::Orientation::SouthWest);
-            town.rail_departure = put_rail_at(gf::Orientation::SouthEast);
-            town.road_from_prev = put_road_at(gf::Orientation::West);
-            town.road_to_next = put_road_at(gf::Orientation::East);
-            break;
-          case gf::Direction::Left:
-            town.rail_arrival = put_rail_at(gf::Orientation::NorthWest);
-            town.rail_departure = put_rail_at(gf::Orientation::SouthWest);
-            town.road_from_prev = put_road_at(gf::Orientation::North);
-            town.road_to_next = put_road_at(gf::Orientation::South);
-            break;
-          case gf::Direction::Center:
-            assert(false);
-            break;
-        }
-
-      }
-
-      // sort towns
-
-      std::sort(places.towns.begin(), places.towns.end(), [&](const OuterTown& lhs, const OuterTown& rhs) {
-        return gf::angle<float>(lhs.center - to_reduced(WorldCenter)) < gf::angle<float>(rhs.center - to_reduced(WorldCenter));
-      });
-
-
-      // second generate localities
-
-      for (auto [ index, locality ] : std::views::enumerate(places.localities)) {
-        locality.center = to_reduced(state.landscape.localities[index].position);
-        locality.type = state.landscape.localities[index].type;
-      }
-
-      return places;
-    }
-
-    /*
      * Step 4. Generate railway
      */
 
@@ -1007,20 +861,6 @@ namespace fw {
           grid.set_walkable(position, false);
         }
       }
-
-      // if constexpr (Debug) {
-      //   gf::Image image(grid.size());
-      //
-      //   for (const gf::Vec2I position : image.position_range()) {
-      //     if (grid.walkable(position)) {
-      //       image.put_pixel(position, gf::White);
-      //     } else {
-      //       image.put_pixel(position, gf::Black);
-      //     }
-      //   }
-      //
-      //   image.save_to_file("03_railways_alt.png");
-      // }
 
       std::vector<std::vector<gf::Vec2I>> paths;
 
@@ -1301,12 +1141,12 @@ namespace fw {
      * Step W. Create towns
      */
 
-    void generate_towns(WorldState& state, const WorldPlaces& places, const WorldData& data, gf::Random* random)
+    void generate_towns(WorldState& state, const WorldData& data, gf::Random* random)
     {
-      for (auto [ index, town ] : gf::enumerate(places.towns)) {
+      for (const TownState& town : state.map.landscape.towns) {
         Place place = generate_town(data, random);
 
-        const gf::Vec2I town_offset = (town.center * ReducedFactor) - TownRadius;
+        const gf::Vec2I town_offset = town.position - TownRadius;
 
         for (const gf::Vec2I position : place.map.position_range()) {
           state.map.ground(position + town_offset) = place.map(position);
@@ -1330,204 +1170,20 @@ namespace fw {
       }
     }
 
-#if 0
-    void generate_towns(MapState& map, const WorldPlaces& places, gf::Random* random)
-    {
-      std::array<BuildingType, 20> buildings = {
-        BuildingType::Bank,
-        BuildingType::Casino,
-        BuildingType::Church,
-        BuildingType::ClothShop,
-        BuildingType::FoodShop,
-        BuildingType::Hotel,
-        BuildingType::House1,
-        BuildingType::House2,
-        BuildingType::House3,
-        BuildingType::MarshalOffice,
-        BuildingType::Restaurant,
-        BuildingType::Saloon,
-        BuildingType::School,
-        BuildingType::WeaponShop,
-
-        BuildingType::None,
-        BuildingType::None,
-        BuildingType::None,
-        BuildingType::None,
-        BuildingType::None,
-        BuildingType::None,
-      };
-
-      std::size_t building_index = 0;
-
-      auto generate_building = [&](BuildingType& building) {
-        if (building == BuildingType::Empty) {
-          assert(building_index < buildings.size());
-          building = buildings[building_index++];
-        }
-      };
-
-      for (auto [ index, town ] : gf::enumerate(map.towns)) {
-        std::shuffle(buildings.begin(), buildings.end(), random->engine());
-
-        town.position = to_map(places.towns[index].center) - TownRadius;
-
-        town.horizontal_street = random->compute_uniform_integer<uint8_t>(2, 5);
-        town.vertical_street = random->compute_uniform_integer<uint8_t>(2, 5);
-
-        const int up_building = town.horizontal_street - 1;
-        const int down_building = town.horizontal_street;
-
-        const int left_building = town.vertical_street - 1;
-        const int right_building = town.vertical_street;
-
-        building_index = 0;
-
-        for (int i = 0; i < TownsBlockSize; ++i) {
-          generate_building(town({ i, up_building }).type);
-          generate_building(town({ i, down_building }).type);
-        }
-
-        for (int j = 0; j < TownsBlockSize; ++j) {
-          generate_building(town({ left_building, j }).type);
-          generate_building(town({ right_building, j }).type);
-        }
-
-        assert(building_index == buildings.size());
-      }
-
-      // move buildings near the crossing
-
-      auto stack_buildings = [&](TownState& town, gf::Vec2I position, gf::Direction direction)
-      {
-        constexpr gf::RectI blocks = gf::RectI::from_size({ TownsBlockSize, TownsBlockSize });
-        const gf::Vec2I step = gf::displacement(direction);
-
-        gf::Vec2I current = position;
-
-        while (blocks.contains(current)) {
-          assert(town(current).type != BuildingType::Empty);
-
-          if (town(current).type != BuildingType::None) {
-            std::swap(town(current), town(position));
-            position += step;
-          }
-
-          current += step;
-        }
-      };
-
-      for (TownState& town : map.towns) {
-        const int up_building = town.horizontal_street - 1;
-        const int down_building = town.horizontal_street;
-
-        const int left_building = town.vertical_street - 1;
-        const int right_building = town.vertical_street;
-
-        stack_buildings(town, { left_building, up_building }, gf::Direction::Left);
-        stack_buildings(town, { left_building, up_building }, gf::Direction::Up);
-        stack_buildings(town, { left_building, down_building }, gf::Direction::Left);
-        stack_buildings(town, { left_building, down_building }, gf::Direction::Down);
-        stack_buildings(town, { right_building, up_building }, gf::Direction::Right);
-        stack_buildings(town, { right_building, up_building }, gf::Direction::Up);
-        stack_buildings(town, { right_building, down_building }, gf::Direction::Right);
-        stack_buildings(town, { right_building, down_building }, gf::Direction::Down);
-      }
-
-      // compute building direction
-
-      for (TownState& town : map.towns) {
-        const int up_building = town.horizontal_street - 1;
-        const int down_building = town.horizontal_street;
-
-        const int left_building = town.vertical_street - 1;
-        const int right_building = town.vertical_street;
-
-        for (int32_t i = 0; i < TownsBlockSize; ++i) {
-          for (int32_t j = 0; j < TownsBlockSize; ++j) {
-            const gf::Vec2I block_position = { i, j };
-
-            if (town(block_position).type == BuildingType::Empty || town(block_position).type == BuildingType::None) {
-              continue;
-            }
-
-            gf::Direction direction = gf::Direction::Center;
-
-            if (j == up_building) {
-              direction = gf::Direction::Up;
-            } else if (j == down_building) {
-              direction = gf::Direction::Down;
-            }
-
-            if (i == left_building) {
-              direction = gf::Direction::Left;
-            } else if (i == right_building) {
-              direction = gf::Direction::Right;
-            }
-
-            assert(direction != gf::Direction::Center);
-            town(block_position).direction = direction;
-          }
-        }
-      }
-
-      // remove decorations from towns
-
-      for (const TownState& town : map.towns) {
-        const gf::RectI town_space = gf::RectI::from_position_size(town.position, { TownDiameter, TownDiameter });
-
-        for (const gf::Vec2I position : gf::rectangle_range(town_space)) {
-          map.ground(position).decoration = MapCellDecoration::None;
-        }
-      }
-
-      // put walls
-
-      for (const TownState& town : map.towns) {
-        for (int32_t i = 0; i < TownsBlockSize; ++i) {
-          for (int32_t j = 0; j < TownsBlockSize; ++j) {
-            const gf::Vec2I block_position = { i, j };
-            const Building& building = town(block_position);
-
-            if (building.type == BuildingType::Empty || building.type == BuildingType::None) {
-              continue;
-            }
-
-            const TownBuildingPlan& plan = compute_town_building_plan(building.type);
-
-            for (int32_t y = 0; y < TownBuildingSize; ++y) {
-              for (int32_t x = 0; x < TownBuildingSize; ++x) {
-                const gf::Vec2I position = { x, y };
-                const char16_t part = compute_town_building_part(plan, position, building.direction);
-                const BuildingPartType type = building_part_type(part);
-
-                const gf::Vec2I map_position = town.position + block_position * (TownBuildingSize + StreetSize) + position;
-
-                switch (type) {
-                  case BuildingPartType::None:
-                  case BuildingPartType::Outside:
-                  case BuildingPartType::Furniture:
-                    // nothing to do
-                    break;
-                  case BuildingPartType::Wall:
-                    map.ground(map_position).decoration = MapCellDecoration::Wall;
-                    break;
-                }
-              }
-            }
-          }
-        }
-      }
-
-    }
-
-#endif
-
     /*
      * Generate localities
      */
 
-    void generate_localities(MapState& map, const WorldPlaces& places, [[maybe_unused]] gf::Random* random)
+    void generate_localities(WorldState& state, const WorldData& data, gf::Random* random)
     {
+      for (const LocalityState& locality : state.map.landscape.localities) {
+        Place place = generate_locality(locality.type, data, random);
+
+        const gf::Vec2I locality_offset = locality.position - LocalityRadius;
+
+
+      }
+
 #if 0
       for (auto [ index, locality ] : gf::enumerate(map.localities)) {
         locality.position = to_map(places.localities[index].center);
@@ -2082,16 +1738,7 @@ namespace fw {
 
     analysis.set_step(AnalysisStep::Towns);
     state.map.landscape = generate_landscape(state.map, random);
-    const WorldPlaces places = generate_places(state.map, random);
     gf::Log::info("- places ({:g}s)", clock.elapsed_time().as_seconds());
-
-    for (std::size_t i = 0; i < TownsCount; ++i) {
-      state.map.landscape.towns[i].position = to_map(places.towns[i].center);
-    }
-
-    for (std::size_t i = 0; i < LocalityCount; ++i) {
-      state.map.landscape.localities[i] = { .position = to_map(places.localities[i].center), .type = places.localities[i].type };
-    }
 
     if constexpr (Debug) {
       export_world_state("02_landscape.png", state, Floor::Ground);
@@ -2114,8 +1761,8 @@ namespace fw {
     }
 
     analysis.set_step(AnalysisStep::Buildings);
-    generate_towns(state, places, data, random);
-    generate_localities(state.map, places, random);
+    generate_towns(state, data, random);
+    generate_localities(state, data, random);
     gf::Log::info("- towns and localities ({:g}s)", clock.elapsed_time().as_seconds());
 
     if constexpr (Debug) {
