@@ -79,11 +79,13 @@ namespace fw {
     constexpr int32_t ReducedLocalityDiameter = LocalityDiameter / ReducedFactor;
     constexpr int32_t LocalityMinDistanceFromOther = 250;
 
+    constexpr int32_t ReducedSectionDiameter = SectionDiameter / ReducedFactor;
     constexpr int MaxSectionMiss = 20000;
     constexpr int32_t SectionMinDistanceFromTowns = 300;
     constexpr int32_t SectionMinDistanceFromOther = 150;
 
     constexpr int32_t RailSpacing = 2;
+    constexpr int32_t StationHalfLength = 12;
 
     constexpr int CliffThreshold = 2;
 
@@ -92,9 +94,8 @@ namespace fw {
     constexpr float RailBlockPenalty = 1.5f;
     constexpr float DoubleRailBlockPenalty = 5.0f;
 
-    constexpr int32_t RoadMaxDistanceFromLocality = 300;
-    constexpr int32_t RoadMaxDistanceFromTown = 350;
-    static_assert(LocalityMinDistanceFromOther < RoadMaxDistanceFromLocality && RoadMaxDistanceFromTown < TownMinDistanceFromOther);
+    constexpr int32_t RoadMaxDistance = 300;
+    static_assert(LocalityMinDistanceFromOther < RoadMaxDistance && RoadMaxDistance < TownMinDistanceFromOther);
 
     constexpr std::size_t RegionMinimumSize = 400;
 
@@ -107,7 +108,7 @@ namespace fw {
     };
 
     constexpr std::size_t SurfacePerCave = 2000;
-    constexpr std::size_t MaxCaveAccessTries = 20;
+    constexpr std::size_t MaxCaveAccessTries = 10;
     constexpr int32_t CaveMinDistance = 10;
     constexpr int32_t CaveLinkDistance = 70;
 
@@ -662,6 +663,39 @@ namespace fw {
         }
       }
 
+      // determine locality types (villages)
+      // the native villages are the localities that are the farthest from any town
+
+      struct LocalityRef {
+        LocalityState* locality = nullptr;
+        int32_t distance = 0;
+      };
+
+      std::array<LocalityRef, LocalityCount> localities;
+
+      for (auto [ index, locality ] : std::views::enumerate(landscape.localities)) {
+        LocalityRef ref;
+        ref.locality = &locality;
+        ref.distance = min_distance_to(locality.position, to_span(landscape.towns));
+        localities[index] = ref;
+      }
+
+      std::ranges::sort(localities, {}, &LocalityRef::distance);
+
+      for (LocalityRef& ref : localities | std::views::reverse | std::views::take(TownsCount)) {
+        ref.locality->type = LocalityType::Village;
+      }
+
+      // determine locality types (camps)
+      // the camps are the localities that are the closest to each town
+
+      for (const TownState& town : landscape.towns) {
+        auto distance_to_town = [&town](const LocalityState& locality) { return gf::manhattan_distance(town.position, locality.position); };
+        auto iterator = std::ranges::min_element(landscape.localities, {}, distance_to_town);
+        assert(iterator->type != LocalityType::Village);
+        iterator->type = LocalityType::Camp;
+      }
+
       // generate sections
 
       auto add_sections_to = [&](std::vector<SectionState>& sections, MapCellBiome biome, Floor floor)
@@ -837,33 +871,7 @@ namespace fw {
 
       for (auto [ index, locality ] : std::views::enumerate(places.localities)) {
         locality.center = to_reduced(state.landscape.localities[index].position);
-      }
-
-      // determine villages
-
-      std::span<const OuterTown> other_towns(places.towns.data(), places.towns.size());
-
-      for (OuterLocality& locality : places.localities) {
-        locality.distance = places.min_distance_to(locality.center, other_towns);
-      }
-
-      std::sort(places.localities.begin(), places.localities.end(), [](const OuterLocality& lhs, const OuterLocality& rhs) {
-        return lhs.distance > rhs.distance;
-      });
-
-      for (std::size_t i = 0; i < TownsCount; ++i) {
-        places.localities[i].type = LocalityType::Village;
-      }
-
-      // determine camps
-
-      for (const OuterTown& town : places.towns) {
-        auto iterator = std::min_element(places.localities.begin(), places.localities.end(), [&town](const OuterLocality& lhs, const OuterLocality& rhs) {
-          return gf::manhattan_distance(town.center, lhs.center) < gf::manhattan_distance(town.center, rhs.center);
-        });
-
-        assert(iterator->type != LocalityType::Village);
-        iterator->type = LocalityType::Camp;
+        locality.type = state.landscape.localities[index].type;
       }
 
       return places;
@@ -873,6 +881,7 @@ namespace fw {
      * Step 4. Generate railway
      */
 
+    template<bool PlacesAreWalbable>
     gf::GridMap compute_basic_grid(const MapState& state)
     {
       gf::GridMap grid = gf::GridMap::make_orthogonal(WorldSize / ReducedFactor);
@@ -891,11 +900,55 @@ namespace fw {
         grid.set_walkable(position, cliffs <= CliffThreshold);
       }
 
+      for (const TownState& town : state.landscape.towns) {
+        const gf::RectI town_space = gf::RectI::from_center_size(to_reduced(town.position), { ReducedTownDiameter, ReducedTownDiameter });
+
+        for (const gf::Vec2I position : gf::rectangle_range(town_space)) {
+          if constexpr (PlacesAreWalbable) {
+            grid.set_blocked(position, true);
+          } else {
+            grid.set_walkable(position, false);
+          }
+        }
+      }
+
+      for (const LocalityState& locality : state.landscape.localities) {
+        const gf::RectI locality_space = gf::RectI::from_center_size(to_reduced(locality.position), { ReducedLocalityDiameter, ReducedLocalityDiameter }).grow_by(1);
+
+        for (const gf::Vec2I position : gf::rectangle_range(locality_space)) {
+          if constexpr (PlacesAreWalbable) {
+            grid.set_blocked(position, true);
+          } else {
+            grid.set_walkable(position, false);
+          }
+        }
+      }
+
+      auto compute_sections = [&](const std::vector<SectionState>& sections)
+      {
+        for (const SectionState& section : sections) {
+          const gf::RectI section_space = gf::RectI::from_center_size(to_reduced(section.position), { ReducedSectionDiameter, ReducedSectionDiameter }).grow_by(1);
+
+          for (const gf::Vec2I position : gf::rectangle_range(section_space)) {
+            if constexpr (PlacesAreWalbable) {
+              grid.set_blocked(position, true);
+            } else {
+              grid.set_walkable(position, false);
+            }
+          }
+        }
+      };
+
+      compute_sections(state.landscape.prairie_sections);
+      compute_sections(state.landscape.forest_sections);
+
       return grid;
     }
 
     float distance_with_slope_reduced(const RawWorld& raw, gf::Vec2I position, gf::Vec2I neighbor)
     {
+      assert(raw.valid(to_map(position)));
+      assert(raw.valid(to_map(neighbor)));
       const float distance = gf::euclidean_distance<float>(position, neighbor);
       const float slope = static_cast<float>(std::abs(raw(to_map(position)).altitude - raw(to_map(neighbor)).altitude)) / distance;
       return distance * (1 + SlopeFactor * gf::square(slope));
@@ -915,30 +968,38 @@ namespace fw {
       return false;
     }
 
-    NetworkState generate_network(const RawWorld& raw, MapState& state, const WorldPlaces& places, gf::Random* random)
+    NetworkState generate_network(const RawWorld& raw, WorldState& state, gf::Random* random)
     {
-      // initialize the grid
+      // determine the stations
 
-      gf::GridMap grid = compute_basic_grid(state);
+      struct Station {
+        float angle;
+        gf::Vec2I arrival;
+        gf::Vec2I departure;
+      };
 
-      for (const OuterTown& town : places.towns) {
-        const gf::RectI town_space = gf::RectI::from_center_size(town.center, { ReducedTownDiameter, ReducedTownDiameter });
+      std::array<Station, TownsCount> stations;
 
-        for (const gf::Vec2I position : gf::rectangle_range(town_space)) {
-          grid.set_walkable(position, false);
-        }
+      for (const auto [ index, town ] : std::views::enumerate(state.map.landscape.towns)) {
+        stations[index].angle = gf::angle<float>(WorldCenter - town.position);
+        const gf::Direction direction = gf::direction(stations[index].angle);
+        assert(direction != gf::Direction::Center);
 
-        const gf::Vec2I step = gf::sign(town.rail_departure - town.rail_arrival);
-
-        for (gf::Vec2I position = town.rail_arrival + step; position != town.rail_departure; position += step) {
-          grid.set_walkable(position, false);
-        }
+        const gf::Vec2I base = to_reduced(town.position) + (ReducedTownDiameter / 2 + RailSpacing + 1) * gf::displacement(direction);
+        stations[index].arrival = base + StationHalfLength * gf::displacement(gf::next_cw(direction));
+        stations[index].departure = base + StationHalfLength * gf::displacement(gf::next_ccw(direction));
       }
 
-      for (const OuterLocality& locality : places.localities) {
-        const gf::RectI locality_space = gf::RectI::from_center_size(locality.center, { ReducedLocalityDiameter, ReducedLocalityDiameter }).grow_by(1);
+      std::ranges::sort(stations, {}, &Station::angle);
 
-        for (const gf::Vec2I position : gf::rectangle_range(locality_space)) {
+      // initialize the grid
+
+      gf::GridMap grid = compute_basic_grid<false>(state.map);
+
+      for (const Station& station : stations) {
+        const gf::Vec2I step = gf::sign(station.departure - station.arrival);
+
+        for (gf::Vec2I position = station.arrival + step; position != station.departure; position += step) {
           grid.set_walkable(position, false);
         }
       }
@@ -959,13 +1020,13 @@ namespace fw {
 
       std::vector<std::vector<gf::Vec2I>> paths;
 
-      for (std::size_t i = 0; i < places.towns.size(); ++i) {
+      for (std::size_t i = 0; i < stations.size(); ++i) {
         // path for the station
 
         std::vector<gf::Vec2I> station;
-        const gf::Vec2I step = gf::sign(places.towns[i].rail_departure - places.towns[i].rail_arrival);
+        const gf::Vec2I step = gf::sign(stations[i].departure - stations[i].arrival);
 
-        for (gf::Vec2I position = places.towns[i].rail_arrival + step; position != places.towns[i].rail_departure; position += step) {
+        for (gf::Vec2I position = stations[i].arrival + step; position != stations[i].departure; position += step) {
           station.push_back(position);
         }
 
@@ -973,25 +1034,51 @@ namespace fw {
 
         // path to the next town
 
-        const std::size_t j = (i + 1) % places.towns.size();
-        auto path = grid.compute_route(places.towns[i].rail_departure, places.towns[j].rail_arrival, [&](gf::Vec2I position, gf::Vec2I neighbor) {
-          const float distance = distance_with_slope_reduced(raw, position, neighbor);
+        const std::size_t j = (i + 1) % stations.size();
 
-          if (has_water_nearby(state, to_map(neighbor))) {
-            return distance * RiverPenalty;
-          }
+        std::vector<gf::Vec2I> path = grid.compute_route(stations[i].departure, stations[j].arrival, [&](gf::Vec2I position, gf::Vec2I neighbor)
+        {
+           const float distance = distance_with_slope_reduced(raw, position, neighbor);
 
-          return distance;
+           if (has_water_nearby(state.map, to_map(neighbor))) {
+             return distance * RiverPenalty;
+           }
+
+           return distance;
         });
+
+        gf::Log::info("Points between {} and {}: {}", i, j, path.size());
+
+        if constexpr (Debug) {
+          if (path.empty()) {
+            gf::Image image(grid.size());
+
+            for (const gf::Vec2I position : image.position_range()) {
+              if (grid.walkable(position)) {
+                image.put_pixel(position, gf::White);
+              } else {
+                image.put_pixel(position, gf::Black);
+              }
+            }
+
+            image.put_pixel(stations[i].departure, gf::Green);
+            image.put_pixel(stations[j].arrival, gf::Red);
+
+            image.save_to_file("99_railways_debug.png");
+
+
+            export_world_state("99_railways.png", state, Floor::Ground);
+          }
+        }
+
+
+        assert(!path.empty()); // TODO: what to do in this case? it happens from time to time
 
         for (const gf::Vec2I point : path) {
           for (const gf::Vec2I relative_neighbor : NineArea) {
             grid.set_walkable(point + relative_neighbor, false);
           }
         }
-
-        assert(!path.empty()); // TODO: what to do in this case? it happens from time to time
-        gf::Log::info("Points between {} and {}: {}", i, j, path.size());
 
         paths.push_back(std::move(path));
       }
@@ -1027,15 +1114,15 @@ namespace fw {
 
       const Second total_travel_time = static_cast<Second>(network.railway.size()) * ReducedFactor * TrainTime;
       const Second total_stop_time = DayTime - total_travel_time;
-      const Second stop_time = total_stop_time / static_cast<Second>(places.towns.size());
-      const Second remaining_stop_time = total_stop_time % static_cast<Second>(places.towns.size());
+      const Second stop_time = total_stop_time / static_cast<Second>(stations.size());
+      const Second remaining_stop_time = total_stop_time % static_cast<Second>(stations.size());
 
       gf::Log::info("Train stop time: {} ({})", stop_time, stop_time + remaining_stop_time);
 
-      for (const OuterTown& town : places.towns) {
-        const gf::Vec2I station = to_map((town.rail_departure + town.rail_arrival) / 2);
+      for (const Station& station : stations) {
+        const gf::Vec2I station_stop = to_map((station.departure + station.arrival) / 2);
 
-        if (auto iterator = std::find(network.railway.begin(), network.railway.end(), station); iterator != network.railway.end()) {
+        if (auto iterator = std::find(network.railway.begin(), network.railway.end(), station_stop); iterator != network.railway.end()) {
           uint32_t index = ReducedFactor * uint32_t(std::distance(network.railway.begin(), iterator));
 
           if (network.stations.empty()) {
@@ -1053,7 +1140,7 @@ namespace fw {
 
       for (const gf::Vec2I position : network.railway) {
         for (const gf::Vec2I relative_neighbor : NineArea) {
-          MapCell& cell = state.ground(position + relative_neighbor);
+          MapCell& cell = state.map.ground(position + relative_neighbor);
 
           if (cell.decoration != MapCellDecoration::Water) {
             cell.decoration = MapCellDecoration::None;
@@ -1072,32 +1159,83 @@ namespace fw {
      *
      */
 
-    void generate_roads(const RawWorld& raw, const MapState& state, NetworkState& network, const WorldPlaces& places)
+    namespace {
+
+      bool position_comparator(gf::Vec2I lhs, gf::Vec2I rhs)
+      {
+        return std::tie(lhs.x, lhs.y) < std::tie(rhs.x, rhs.y);
+      };
+
+      bool segment_comparator(gf::SegmentI lhs, gf::SegmentI rhs)
+      {
+        if (position_comparator(lhs.p0, rhs.p0)) {
+          return true;
+        }
+
+        if (position_comparator(rhs.p0, lhs.p0)) {
+          return false;
+        }
+
+        return position_comparator(lhs.p1, rhs.p1);
+      }
+
+    }
+
+    void generate_roads(const RawWorld& raw, const MapState& state, NetworkState& network)
     {
-      gf::GridMap grid = compute_basic_grid(state);
+      // triangulate the landscape
 
-      for (const OuterTown& town : places.towns) {
-        const gf::RectI town_space = gf::RectI::from_center_size(town.center, { ReducedTownDiameter, ReducedTownDiameter });
+      std::vector<gf::Vec2F> points;
 
-        for (const gf::Vec2I position : gf::rectangle_range(town_space)) {
-          grid.set_blocked(position);
-        }
+      for (const TownState& town : state.landscape.towns) {
+        points.emplace_back(to_reduced(town.position));
       }
 
-      for (const OuterLocality& locality : places.localities) {
-        const gf::RectI locality_space = gf::RectI::from_center_size(locality.center, { ReducedLocalityDiameter, ReducedLocalityDiameter }).grow_by(1);
-
-        for (const gf::Vec2I position : gf::rectangle_range(locality_space)) {
-          grid.set_blocked(position);
-        }
+      for (const LocalityState& locality : state.landscape.localities) {
+        points.emplace_back(to_reduced(locality.position));
       }
+
+      std::vector<gf::TriangleZ> triangles = gf::triangulate(points);
+
+      std::vector<gf::SegmentI> segments;
+
+      // extract all the (unique) segments
+
+      auto add_segment = [&](std::size_t i0, std::size_t i1)
+      {
+        gf::SegmentI segment;
+        segment.p0 = points[i0];
+        segment.p1 = points[i1];
+
+        if (!position_comparator(segment.p0, segment.p1)) {
+          std::swap(segment.p0, segment.p1);
+        }
+
+        segments.emplace_back(segment);
+      };
+
+      for (const gf::TriangleZ& triangle : triangles) {
+        add_segment(triangle.p0, triangle.p1);
+        add_segment(triangle.p1, triangle.p2);
+        add_segment(triangle.p2, triangle.p0);
+      }
+
+      std::ranges::sort(segments, segment_comparator);
+      auto erased_segments = std::ranges::unique(segments, [](gf::SegmentI lhs, gf::SegmentI rhs) { return lhs.p0 == rhs.p0 && lhs.p1 == rhs.p1; });
+      segments.erase(erased_segments.begin(), erased_segments.end());
+
+      std::erase_if(segments, [](const gf::SegmentI& segment) { return gf::manhattan_distance(segment.p0, segment.p1) > RoadMaxDistance; });
+
+      gf::Log::info("Road segments: {}", segments.size());
+
+      // prepare the grid
+
+      gf::GridMap grid = compute_basic_grid<true>(state);
 
       for (const gf::Vec2I map_position : network.railway) {
         const gf::Vec2I position = to_reduced(map_position);
         grid.set_blocked(position);
       }
-
-      std::vector<gf::Vec2I> roads;
 
       const auto distance_function = [&](gf::Vec2I position, gf::Vec2I neighbor) {
         const float distance = distance_with_slope_reduced(raw, position, neighbor);
@@ -1117,72 +1255,64 @@ namespace fw {
         return distance;
       };
 
-      const auto position_comparator = [](gf::Vec2I lhs, gf::Vec2I rhs) {
-        return std::tie(lhs.x, lhs.y) < std::tie(rhs.x, rhs.y);
-      };
+      // find route for the segments
 
-      for (const OuterLocality& from : places.localities) {
-        for (const OuterLocality& to : places.localities) {
-          if (from.center == to.center) {
-            continue;
-          }
+      std::vector<gf::Vec2I> roads;
 
-          if (position_comparator(from.center, to.center)) {
-            continue; // to prevent double edges
-          }
-
-          if (gf::manhattan_distance(from.center, to.center) > RoadMaxDistanceFromLocality) {
-            continue;
-          }
-
-          const std::vector<gf::Vec2I> road = grid.compute_route(from.center, to.center, distance_function);
-          roads.insert(roads.end(), road.begin(), road.end());
-        }
+      for (gf::SegmentI segment : segments) {
+        const std::vector<gf::Vec2I> road = grid.compute_route(segment.p0, segment.p1, distance_function);
+        roads.insert(roads.end(), road.begin(), road.end());
       }
 
-      for (const OuterTown& from : places.towns) {
-        for (const OuterLocality& to : places.localities) {
-          if (from.center == to.center) {
-            continue;
-          }
+      std::ranges::sort(roads, position_comparator);
+      auto erased_roads = std::ranges::unique(roads);
+      roads.erase(erased_roads.begin(), erased_roads.end());
 
-          if (gf::manhattan_distance(from.center, to.center) > RoadMaxDistanceFromTown) {
-            continue;
-          }
-
-          const std::vector<gf::Vec2I> road = grid.compute_route(from.center, to.center, distance_function);
-          roads.insert(roads.end(), road.begin(), road.end());
-        }
-      }
-
-      std::sort(roads.begin(), roads.end(), position_comparator);
-
-      roads.erase(std::unique(roads.begin(), roads.end()), roads.end());
-
-      roads.erase(std::remove_if(roads.begin(), roads.end(), [&](const gf::Vec2I road) {
-        for (const OuterTown& town : places.towns) {
-          const gf::RectI town_space = gf::RectI::from_center_size(town.center, { ReducedTownDiameter, ReducedTownDiameter });
+      std::erase_if(roads, [&](const gf::Vec2I road) {
+        for (const TownState& town : state.landscape.towns) {
+          const gf::RectI town_space = gf::RectI::from_center_size(to_reduced(town.position), { ReducedTownDiameter, ReducedTownDiameter });
 
           if (town_space.contains(road)) {
             return true;
           }
         }
 
-        for (const OuterLocality& locality : places.localities) {
-          const gf::RectI locality_space = gf::RectI::from_center_size(locality.center, { ReducedLocalityDiameter, ReducedLocalityDiameter });
+        for (const LocalityState& locality : state.landscape.localities) {
+          const gf::RectI locality_space = gf::RectI::from_center_size(to_reduced(locality.position), { ReducedLocalityDiameter, ReducedLocalityDiameter });
 
           if (locality_space.contains(road)) {
             return true;
           }
         }
 
+        auto compute_section = [&](const std::vector<SectionState>& sections)
+        {
+
+          for (const SectionState& section : sections) {
+            const gf::RectI section_space = gf::RectI::from_center_size(to_reduced(section.position), { ReducedSectionDiameter, ReducedSectionDiameter });
+
+            if (section_space.contains(road)) {
+              return true;
+            }
+          }
+
+          return false;
+        };
+
+        if (compute_section(state.landscape.prairie_sections)) {
+          return true;
+        }
+
+        if (compute_section(state.landscape.forest_sections)) {
+          return true;
+        }
+
         return false;
-      }), roads.end());
+      });
 
       for (const gf::Vec2I position : roads) {
         network.roads.push_back(to_map(position));
       }
-
     }
 
     /*
@@ -1986,7 +2116,7 @@ namespace fw {
     }
 
     analysis.set_step(AnalysisStep::Rails);
-    state.network = generate_network(raw, state.map, places, random);
+    state.network = generate_network(raw, state, random);
     gf::Log::info("- network ({:g}s)", clock.elapsed_time().as_seconds());
 
     if constexpr (Debug) {
@@ -1994,7 +2124,7 @@ namespace fw {
     }
 
     analysis.set_step(AnalysisStep::Roads);
-    generate_roads(raw, state.map, state.network, places);
+    generate_roads(raw, state.map, state.network);
     gf::Log::info("- roads ({:g}s)", clock.elapsed_time().as_seconds());
 
     if constexpr (Debug) {

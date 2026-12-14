@@ -42,7 +42,7 @@ namespace fw {
 
   struct LocalityState {
     gf::Vec2I position = { -1, -1 };
-    LocalityType type;
+    LocalityType type = LocalityType::Farm;
   };
 
   template<typename Archive>
@@ -55,6 +55,8 @@ namespace fw {
   constexpr int32_t SectionDiameter = 2 * SectionRadius + 1;
 
   enum class SectionType : uint8_t {
+    BanditCamp,
+    Cemetery,
     Hut,
     MinerCamp,
     Lake,
@@ -62,8 +64,8 @@ namespace fw {
   };
 
   struct SectionState {
-    gf::Vec2I position;
-    SectionType type;
+    gf::Vec2I position = { -1, -1 };
+    SectionType type = SectionType::Rocks;
   };
 
   template<typename Archive>

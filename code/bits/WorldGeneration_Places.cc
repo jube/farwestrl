@@ -251,13 +251,13 @@ namespace fw {
 
       switch (part) {
         case '.':
-          return "^>.<"[index];
-        case '<':
           return ">.<^"[index];
-        case '^':
+        case '<':
           return ".<^>"[index];
-        case '>':
+        case '^':
           return "<^>."[index];
+        case '>':
+          return "^>.<"[index];
         default:
           break;
       }
