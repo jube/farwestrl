@@ -711,35 +711,84 @@ namespace fw {
 
     constexpr gf::RectI SectionArea = gf::RectI::from_size({ SectionDiameter, SectionDiameter });
 
-    Place generate_lake_section(MapCellBiome biome, [[maybe_unused]] const WorldData& data, gf::Random* random)
+    template<std::size_t N>
+    bool parts_close_enough(const std::array<gf::CircI, N>& parts)
     {
-      constexpr std::size_t LakePartCount = 5;
-      constexpr int32_t LakePadding = 3;
-      constexpr int32_t LakeMinRadius = 3;
+      for (std::size_t i = 0; i < parts.size(); ++i) {
+        bool close_enough = false;
 
-      std::array<gf::CircI, LakePartCount> parts;
-
-      auto parts_close_enough = [&]() {
-        for (std::size_t i = 0; i < LakePartCount; ++i) {
-          bool close_enough = false;
-
-          for (std::size_t j = 0; j < LakePartCount; ++j) {
-            if (i == j) {
-              continue;
-            }
-
-            if (gf::square_distance(parts[i].center, parts[j].center) <= gf::square(parts[i].radius + parts[j].radius)) {
-              close_enough = true;
-            }
+        for (std::size_t j = 0; j < parts.size(); ++j) {
+          if (i == j) {
+            continue;
           }
 
-          if (!close_enough) {
-            return false;
+          if (gf::square_distance(parts[i].center, parts[j].center) <= gf::square(parts[i].radius + parts[j].radius)) {
+            close_enough = true;
           }
         }
 
-        return true;
-      };
+        if (!close_enough) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    void remove_single_cells_surrounded_by(gf::Array2D<MapCell>& map, MapCellDecoration reference)
+    {
+      for (const gf::Vec2I position : map.position_range()) {
+        MapCellDecoration& decoration = map(position).decoration;
+
+        if (decoration == reference) {
+          continue;
+        }
+
+        int count = 0;
+
+        for (const gf::Vec2I neighbor : map.compute_4_neighbors_range(position)) {
+          if (map(neighbor).decoration == reference) {
+            ++count;
+          }
+        }
+
+        if (count == 4) {
+          decoration = reference;
+        }
+      }
+    }
+
+    void remove_exteme_cells_of(gf::Array2D<MapCell>& map, MapCellDecoration reference)
+    {
+      for (const gf::Vec2I position : map.position_range()) {
+        MapCellDecoration& decoration = map(position).decoration;
+
+        if (decoration != reference) {
+          continue;
+        }
+
+        int count = 0;
+
+        for (const gf::Vec2I neighbor : map.compute_4_neighbors_range(position)) {
+          if (map(neighbor).decoration != reference) {
+            ++count;
+          }
+        }
+
+        if (count >= 3) {
+          decoration = MapCellDecoration::None;
+        }
+      }
+    }
+
+
+    Place generate_lake_section(MapCellBiome biome, [[maybe_unused]] const WorldData& data, gf::Random* random)
+    {
+      constexpr std::size_t LakePartCount = 5;
+      constexpr int32_t LakePadding = 4;
+      constexpr int32_t LakeMinRadius = 3;
+
+      std::array<gf::CircI, LakePartCount> parts;
 
       do {
         for (gf::CircI& part : parts) {
@@ -747,9 +796,9 @@ namespace fw {
 
           const int32_t max_radius = std::min({ part.center.x, part.center.y, SectionDiameter - part.center.x - 1, SectionDiameter - part.center.y - 1 });
           assert(max_radius >= LakeMinRadius);
-          part.radius = random->compute_uniform_integer(LakeMinRadius, max_radius + 1);
+          part.radius = random->compute_uniform_integer(LakeMinRadius, max_radius);
         }
-      } while (!parts_close_enough());
+      } while (!parts_close_enough(parts));
 
       Place section(SectionDiameter, biome);
 
@@ -758,6 +807,41 @@ namespace fw {
           section.map(position).decoration = MapCellDecoration::Water;
         }
       }
+
+      remove_single_cells_surrounded_by(section.map, MapCellDecoration::Water);
+      remove_exteme_cells_of(section.map, MapCellDecoration::Water);
+
+      return section;
+    }
+
+    Place generate_rocks_section(MapCellBiome biome, [[maybe_unused]] const WorldData& data, gf::Random* random)
+    {
+      constexpr std::size_t RocksPartCount = 4;
+      constexpr int32_t RocksPadding = 4;
+      constexpr int32_t RocksMinRadius = 3;
+
+      std::array<gf::CircI, RocksPartCount> parts;
+
+      do {
+        for (gf::CircI& part : parts) {
+          part.center = random->compute_position(SectionArea.shrink_by(RocksPadding));
+
+          const int32_t max_radius = std::min({ part.center.x, part.center.y, SectionDiameter - part.center.x - 1, SectionDiameter - part.center.y - 1 });
+          assert(max_radius >= RocksMinRadius);
+          part.radius = random->compute_uniform_integer(RocksMinRadius, max_radius);
+        }
+      } while (!parts_close_enough(parts));
+
+      Place section(SectionDiameter, biome);
+
+      for (const gf::Vec2I position : section.map.position_range()) {
+        if (std::ranges::any_of(parts, [&](const gf::CircI& part) { return gf::manhattan_distance(part.center, position) <= part.radius; })) {
+          section.map(position).decoration = MapCellDecoration::Rock;
+        }
+      }
+
+      remove_single_cells_surrounded_by(section.map, MapCellDecoration::Rock);
+      remove_exteme_cells_of(section.map, MapCellDecoration::Rock);
 
       return section;
     }
@@ -782,7 +866,7 @@ namespace fw {
     case SectionType::Lake:
       return generate_lake_section(biome, data, random);
     case SectionType::Rocks:
-      return generate_no_section(biome, data, random);
+      return generate_rocks_section(biome, data, random);
     }
 
     assert(false);
