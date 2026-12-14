@@ -593,14 +593,18 @@ namespace fw {
       return { array.data(), array.size() };
     }
 
-    template<typename T>
+    template<bool SelfCheck, typename T>
     int32_t min_distance_to(gf::Vec2I position, std::span<T> others)
     {
       int32_t min_distance = std::numeric_limits<int32_t>::max();
 
       for (const T& other : others) {
         if (position == other.position) {
-          continue;
+          if constexpr (SelfCheck) {
+            continue;
+          } else {
+            return 0;
+          }
         }
 
         const int32_t distance = gf::manhattan_distance(position, other.position);
@@ -617,7 +621,7 @@ namespace fw {
       int32_t min_distance = std::numeric_limits<int32_t>::max();
 
       for (const T& first : first_set) {
-        const int32_t distance = min_distance_to(first.position, second_set);
+        const int32_t distance = min_distance_to<std::is_same_v<T, U>>(first.position, second_set);
         min_distance = std::min(min_distance, distance);
       }
 
@@ -676,7 +680,7 @@ namespace fw {
       for (auto [ index, locality ] : std::views::enumerate(landscape.localities)) {
         LocalityRef ref;
         ref.locality = &locality;
-        ref.distance = min_distance_to(locality.position, to_span(landscape.towns));
+        ref.distance = min_distance_to<false>(locality.position, to_span(landscape.towns));
         localities[index] = ref;
       }
 
@@ -709,9 +713,9 @@ namespace fw {
             section.position = to_map(random->compute_position(ReducedWorld));
           } while (!is_place_available(state, section.position, SectionRadius, biome, floor));
 
-          const int32_t distance_from_towns = min_distance_to(section.position, to_span(landscape.towns));
-          const int32_t distance_from_localities = min_distance_to(section.position, to_span(landscape.localities));
-          const int32_t distance_from_sections = min_distance_to(section.position, to_span(sections));
+          const int32_t distance_from_towns = min_distance_to<false>(section.position, to_span(landscape.towns));
+          const int32_t distance_from_localities = min_distance_to<false>(section.position, to_span(landscape.localities));
+          const int32_t distance_from_sections = min_distance_to<false>(section.position, to_span(sections));
 
           const int32_t distance = std::min(distance_from_localities, distance_from_sections);
 
