@@ -140,16 +140,10 @@ namespace fw {
       for (const LocalityState& locality : state.map.landscape.localities) {
         put_landscape(locality, LocalityDiameter, locality_color(locality.type));
       }
+    }
 
-      for (const SectionState& section : state.map.landscape.prairie_sections) {
-        put_landscape(section, SectionDiameter, gf::Aquamarine);
-      }
-
-      for (const SectionState& section : state.map.landscape.forest_sections) {
-        put_landscape(section, SectionDiameter, gf::Aquamarine);
-      }
-    } else if (floor == Floor::Underground) {
-      for (const SectionState& section : state.map.landscape.underground_sections) {
+    for (const SectionState& section : state.map.landscape.sections) {
+      if (section.floor == floor) {
         put_landscape(section, SectionDiameter, gf::Aquamarine);
       }
     }

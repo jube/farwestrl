@@ -231,22 +231,31 @@ namespace fw {
             const gf::Vec2I position0 = position - view.position() + gf::perp(step);
 
             if (GameBox.contains(position0)) {
-              const char16_t picture0 = rotate_picture(part[0], direction);
-              gf::console_write_picture(console, position0, picture0, TrainColor);
+              const char16_t picture0 = rotate_picture(part[0], direction, gf::Direction::Up);
+
+              if (picture0 != u' ') {
+                gf::console_write_picture(console, position0, picture0, TrainColor);
+              }
             }
 
             const gf::Vec2I position1 = position - view.position();
 
             if (GameBox.contains(position1)) {
-              const char16_t picture1 = rotate_picture(part[1], direction);
-              gf::console_write_picture(console, position1, picture1, TrainColor);
+              const char16_t picture1 = rotate_picture(part[1], direction, gf::Direction::Up);
+
+              if (picture1 != u' ') {
+                gf::console_write_picture(console, position1, picture1, TrainColor);
+              }
             }
 
             const gf::Vec2I position2 = position - view.position() - gf::perp(step);
 
             if (GameBox.contains(position2)) {
-              const char16_t picture2 = rotate_picture(part[2], direction);
-              gf::console_write_picture(console, position2, picture2, TrainColor);
+              const char16_t picture2 = rotate_picture(part[2], direction, gf::Direction::Up);
+
+              if (picture2 != u' ') {
+                gf::console_write_picture(console, position2, picture2, TrainColor);
+              }
             }
 
             position -= gf::displacement(direction);

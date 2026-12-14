@@ -5,6 +5,7 @@
 #include <gf2/core/Direction.h>
 #include <gf2/core/Range.h>
 
+#include "LandscapeState.h"
 #include "MapCell.h"
 #include "ThingData.h"
 #include "ThingGeneration.h"
@@ -20,9 +21,9 @@ namespace fw {
    * TOWN
    */
 
-  constexpr gf::RectI TownMapSurface = gf::RectI::from_size({ TownsBlockSize, TownsBlockSize });
-  constexpr gf::RectI BuildingSurface = gf::RectI::from_size({ TownBuildingSize, TownBuildingSize });
-  constexpr gf::RectI TownSurface = gf::RectI::from_size({ TownDiameter, TownDiameter });
+  constexpr gf::RectI TownMapArea = gf::RectI::from_size({ TownsBlockSize, TownsBlockSize });
+  constexpr gf::RectI BuildingArea = gf::RectI::from_size({ TownBuildingSize, TownBuildingSize });
+  constexpr gf::RectI TownArea = gf::RectI::from_size({ TownDiameter, TownDiameter });
 
   namespace {
 
@@ -77,7 +78,7 @@ namespace fw {
       const gf::Vec2I step = gf::displacement(direction);
       gf::Vec2I current = position;
 
-      while (TownMapSurface.contains(current)) {
+      while (TownMapArea.contains(current)) {
         assert(map(current).type != BuildingType::Empty);
 
         if (map(current).type != BuildingType::None) {
@@ -202,7 +203,7 @@ namespace fw {
 
       std::size_t building_index = 0;
 
-      for (const gf::Vec2I position : gf::rectangle_range(TownMapSurface)) {
+      for (const gf::Vec2I position : gf::rectangle_range(TownMapArea)) {
         Building& building = map(position);
 
         if (is_along_streets(map, position) && building.type == BuildingType::Empty) {
@@ -223,7 +224,7 @@ namespace fw {
 
       // compute direction and offset
 
-      for (const gf::Vec2I position : gf::rectangle_range(TownMapSurface)) {
+      for (const gf::Vec2I position : gf::rectangle_range(TownMapArea)) {
         Building& building = map(position);
 
         if (building.type == BuildingType::Empty || building.type == BuildingType::None) {
@@ -308,7 +309,7 @@ namespace fw {
       assert(0 <= position.y && position.y < TownBuildingSize);
 
       auto check_wall = [&](gf::Vec2I offset) {
-        return BuildingSurface.contains(position + offset) && compute_town_building_part(plan, position + offset, direction) == '#';
+        return BuildingArea.contains(position + offset) && compute_town_building_part(plan, position + offset, direction) == '#';
       };
 
       if (check_wall(gf::dirx(+1))) {
@@ -560,12 +561,12 @@ namespace fw {
     void add_building_to_town(const Building& building, gf::Vec2I position, Place& town, const WorldData& data, gf::Random* random)
     {
 
-      if (TownSurface.contains(position + building.offset) && TownSurface.contains(position + building.offset + TownBuildingSize - 1)) {
+      if (TownArea.contains(position + building.offset) && TownArea.contains(position + building.offset + TownBuildingSize - 1)) {
         position += building.offset;
       }
 
-      assert(TownSurface.contains(position));
-      assert(TownSurface.contains(position + TownBuildingSize - 1));
+      assert(TownArea.contains(position));
+      assert(TownArea.contains(position + TownBuildingSize - 1));
 
       const TownBuildingPlan& plan = compute_basic_town_building_plan(building.type);
 
@@ -676,7 +677,7 @@ namespace fw {
 
     Place town(TownDiameter);
 
-    for (const gf::Vec2I building_position : gf::rectangle_range(TownMapSurface)) {
+    for (const gf::Vec2I building_position : gf::rectangle_range(TownMapArea)) {
       const Building& building = map(building_position);
 
       if (building.type == BuildingType::Empty || building.type == BuildingType::None) {
@@ -700,6 +701,92 @@ namespace fw {
     Place locality(LocalityDiameter);
 
     return locality;
+  }
+
+  /*
+   * SECTION
+   */
+
+  namespace {
+
+    constexpr gf::RectI SectionArea = gf::RectI::from_size({ SectionDiameter, SectionDiameter });
+
+    Place generate_lake_section(MapCellBiome biome, [[maybe_unused]] const WorldData& data, gf::Random* random)
+    {
+      constexpr std::size_t LakePartCount = 5;
+      constexpr int32_t LakePadding = 3;
+      constexpr int32_t LakeMinRadius = 3;
+
+      std::array<gf::CircI, LakePartCount> parts;
+
+      auto parts_close_enough = [&]() {
+        for (std::size_t i = 0; i < LakePartCount; ++i) {
+          bool close_enough = false;
+
+          for (std::size_t j = 0; j < LakePartCount; ++j) {
+            if (i == j) {
+              continue;
+            }
+
+            if (gf::square_distance(parts[i].center, parts[j].center) <= gf::square(parts[i].radius + parts[j].radius)) {
+              close_enough = true;
+            }
+          }
+
+          if (!close_enough) {
+            return false;
+          }
+        }
+
+        return true;
+      };
+
+      do {
+        for (gf::CircI& part : parts) {
+          part.center = random->compute_position(SectionArea.shrink_by(LakePadding));
+
+          const int32_t max_radius = std::min({ part.center.x, part.center.y, SectionDiameter - part.center.x - 1, SectionDiameter - part.center.y - 1 });
+          assert(max_radius >= LakeMinRadius);
+          part.radius = random->compute_uniform_integer(LakeMinRadius, max_radius + 1);
+        }
+      } while (!parts_close_enough());
+
+      Place section(SectionDiameter, biome);
+
+      for (const gf::Vec2I position : section.map.position_range()) {
+        if (std::ranges::any_of(parts, [&](const gf::CircI& part) { return part.contains(position); })) {
+          section.map(position).decoration = MapCellDecoration::Water;
+        }
+      }
+
+      return section;
+    }
+
+    Place generate_no_section(MapCellBiome biome, [[maybe_unused]] const WorldData& data, [[maybe_unused]] gf::Random* random)
+    {
+      Place section(SectionDiameter, biome);
+      return section;
+    }
+
+  }
+
+
+  Place generate_section(SectionType type, MapCellBiome biome, const WorldData& data, gf::Random* random)
+  {
+    switch (type) {
+    case SectionType::BanditCamp:
+    case SectionType::Cemetery:
+    case SectionType::Hut:
+    case SectionType::MinerCamp:
+      return generate_no_section(biome, data, random);
+    case SectionType::Lake:
+      return generate_lake_section(biome, data, random);
+    case SectionType::Rocks:
+      return generate_no_section(biome, data, random);
+    }
+
+    assert(false);
+    return generate_no_section(biome, data, random);
   }
 
 }

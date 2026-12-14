@@ -22,6 +22,7 @@ namespace fw {
 
   Place generate_town(const WorldData& data, gf::Random* random);
   Place generate_locality(LocalityType type, const WorldData& data, gf::Random* random);
+  Place generate_section(SectionType type, MapCellBiome biome, const WorldData& data, gf::Random* random);
 
 }
 

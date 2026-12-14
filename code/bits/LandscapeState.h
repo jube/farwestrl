@@ -7,6 +7,8 @@
 #include <gf2/core/TypeTraits.h>
 #include <gf2/core/Vec2.h>
 
+#include "MapFloor.h"
+
 namespace fw {
 
   constexpr std::size_t TownsCount = 5;
@@ -63,29 +65,30 @@ namespace fw {
     Rocks,
   };
 
+  constexpr std::size_t SectionTypeCount = 6;
+
   struct SectionState {
     gf::Vec2I position = { -1, -1 };
+    Floor floor = Floor::Ground;
     SectionType type = SectionType::Rocks;
   };
 
   template<typename Archive>
   Archive& operator|(Archive& ar, gf::MaybeConst<SectionState, Archive>& state)
   {
-    return ar | state.position | state.type;
+    return ar | state.position | state.floor | state.type;
   }
 
   struct LandscapeState {
     std::array<TownState, TownsCount> towns;
     std::array<LocalityState, LocalityCount> localities;
-    std::vector<SectionState> prairie_sections;
-    std::vector<SectionState> forest_sections;
-    std::vector<SectionState> underground_sections;
+    std::vector<SectionState> sections;
   };
 
   template<typename Archive>
   Archive& operator|(Archive& ar, gf::MaybeConst<LandscapeState, Archive>& state)
   {
-    return ar | state.towns | state.localities | state.prairie_sections | state.forest_sections | state.underground_sections;
+    return ar | state.towns | state.localities | state.sections;
   }
 
 }

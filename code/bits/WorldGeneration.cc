@@ -29,6 +29,7 @@
 #include "LandscapeState.h"
 #include "MapCell.h"
 #include "MapCellBiome.h"
+#include "MapRuntime.h"
 #include "MapState.h"
 #include "Settings.h"
 #include "ThingState.h"
@@ -628,7 +629,6 @@ namespace fw {
       return min_distance;
     }
 
-
     LandscapeState generate_landscape(const MapState& state, gf::Random* random)
     {
       LandscapeState landscape;
@@ -702,7 +702,7 @@ namespace fw {
 
       // generate sections
 
-      auto add_sections_to = [&](std::vector<SectionState>& sections, MapCellBiome biome, Floor floor)
+      auto add_ground_sections_in = [&](MapCellBiome biome, const std::array<double, SectionTypeCount>& weights)
       {
         int missed = 0;
 
@@ -711,26 +711,33 @@ namespace fw {
 
           do {
             section.position = to_map(random->compute_position(ReducedWorld));
-          } while (!is_place_available(state, section.position, SectionRadius, biome, floor));
+          } while (!is_place_available(state, section.position, SectionRadius, biome, Floor::Ground));
 
           const int32_t distance_from_towns = min_distance_to<false>(section.position, to_span(landscape.towns));
           const int32_t distance_from_localities = min_distance_to<false>(section.position, to_span(landscape.localities));
-          const int32_t distance_from_sections = min_distance_to<false>(section.position, to_span(sections));
+          const int32_t distance_from_sections = min_distance_to<false>(section.position, to_span(landscape.sections));
 
           const int32_t distance = std::min(distance_from_localities, distance_from_sections);
 
           if (distance_from_towns > SectionMinDistanceFromTowns && distance > SectionMinDistanceFromOther) {
-            sections.push_back(section);
+            section.floor = Floor::Ground;
+
+            std::discrete_distribution<unsigned short> type_distribution(weights.begin(), weights.end());
+            section.type = static_cast<SectionType>(type_distribution(random->engine()));
+
+            landscape.sections.push_back(section);
           } else {
             ++missed;
           }
         }
       };
 
-      add_sections_to(landscape.prairie_sections, MapCellBiome::Prairie, Floor::Ground);
-      add_sections_to(landscape.forest_sections, MapCellBiome::Forest, Floor::Ground);
+      constexpr std::array<double, SectionTypeCount> PrairieSectionWeights = { 1.0, 1.0, 1.0, 0.0, 10.0, 10.0 };
+      add_ground_sections_in(MapCellBiome::Prairie, PrairieSectionWeights);
+      constexpr std::array<double, SectionTypeCount> ForestSectionWeights = { 1.0, 0.0, 1.0, 0.0, 5.0, 5.0 };
+      add_ground_sections_in(MapCellBiome::Forest, ForestSectionWeights);
 
-      gf::Log::info("Sections: ground {} forest {}", landscape.prairie_sections.size(), landscape.forest_sections.size());
+      gf::Log::info("Sections: {}", landscape.sections.size());
 
       return landscape;
     }
@@ -782,23 +789,21 @@ namespace fw {
         }
       }
 
-      auto compute_sections = [&](const std::vector<SectionState>& sections)
-      {
-        for (const SectionState& section : sections) {
-          const gf::RectI section_space = gf::RectI::from_center_size(to_reduced(section.position), { ReducedSectionDiameter, ReducedSectionDiameter }).grow_by(1);
+      for (const SectionState& section : state.landscape.sections) {
+        if (section.floor != Floor::Ground) {
+          continue;
+        }
 
-          for (const gf::Vec2I position : gf::rectangle_range(section_space)) {
-            if constexpr (PlacesAreWalbable) {
-              grid.set_blocked(position, true);
-            } else {
-              grid.set_walkable(position, false);
-            }
+        const gf::RectI section_space = gf::RectI::from_center_size(to_reduced(section.position), { ReducedSectionDiameter, ReducedSectionDiameter }).grow_by(1);
+
+        for (const gf::Vec2I position : gf::rectangle_range(section_space)) {
+          if constexpr (PlacesAreWalbable) {
+            grid.set_blocked(position, true);
+          } else {
+            grid.set_walkable(position, false);
           }
         }
-      };
-
-      compute_sections(state.landscape.prairie_sections);
-      compute_sections(state.landscape.forest_sections);
+      }
 
       return grid;
     }
@@ -1107,26 +1112,16 @@ namespace fw {
           }
         }
 
-        auto compute_section = [&](const std::vector<SectionState>& sections)
-        {
-
-          for (const SectionState& section : sections) {
-            const gf::RectI section_space = gf::RectI::from_center_size(to_reduced(section.position), { ReducedSectionDiameter, ReducedSectionDiameter });
-
-            if (section_space.contains(road)) {
-              return true;
-            }
+        for (const SectionState& section : state.landscape.sections) {
+          if (section.floor != Floor::Ground) {
+            continue;
           }
 
-          return false;
-        };
+          const gf::RectI section_space = gf::RectI::from_center_size(to_reduced(section.position), { ReducedSectionDiameter, ReducedSectionDiameter });
 
-        if (compute_section(state.landscape.prairie_sections)) {
-          return true;
-        }
-
-        if (compute_section(state.landscape.forest_sections)) {
-          return true;
+          if (section_space.contains(road)) {
+            return true;
+          }
         }
 
         return false;
@@ -1181,45 +1176,35 @@ namespace fw {
 
         const gf::Vec2I locality_offset = locality.position - LocalityRadius;
 
-
+        for (const gf::Vec2I position : place.map.position_range()) {
+          state.map.ground(position + locality_offset) = place.map(position);
+        }
       }
+    }
 
-#if 0
-      for (auto [ index, locality ] : gf::enumerate(map.localities)) {
-        locality.position = to_map(places.localities[index].center);
-        locality.type = places.localities[index].type;
-        locality.number = 0; // TODO: make it random when available
-        locality.direction = static_cast<gf::Direction>(random->compute_uniform_integer(3));
-      }
+    /*
+     * Generate sections
+     */
 
-      // put walls
+    void generate_sections(WorldState& state, const WorldData& data, gf::Random* random)
+    {
+      for (const SectionState& section : state.map.landscape.sections) {
+        BackgroundMap& map = state.map.from_floor(section.floor);
 
-      for (const LocalityState& locality : map.localities) {
-        const LocalityBuildingPlan& plan = compute_locality_building_plan(locality.type, locality.number);
-        const gf::Vec2I base_position = locality.position - LocalityRadius;
+        Place place = generate_section(section.type, map(section.position).region, data, random);
 
-        for (int32_t y = 0; y < LocalityDiameter; ++y) {
-          for (int32_t x = 0; x < LocalityDiameter; ++x) {
-            const gf::Vec2I position = { x, y };
-            const char16_t part = compute_locality_building_part(plan, position, locality.direction);
-            const BuildingPartType type = building_part_type(part);
+        const gf::Vec2I section_offset = section.position - SectionRadius;
 
-            const gf::Vec2I map_position = base_position + position;
+        for (const gf::Vec2I position : place.map.position_range()) {
+          const MapCell& from = place.map(position);
+          MapCell& to = state.map.ground(position + section_offset);
+          assert(to.region == from.region);
 
-            switch (type) {
-              case BuildingPartType::None:
-              case BuildingPartType::Outside:
-              case BuildingPartType::Furniture:
-                // nothing to do
-                break;
-              case BuildingPartType::Wall:
-                map.ground(map_position).decoration = MapCellDecoration::Wall;
-                break;
-            }
+          if (from.decoration != MapCellDecoration::None) {
+            to.decoration = from.decoration;
           }
         }
       }
-#endif
     }
 
     /*
@@ -1763,7 +1748,8 @@ namespace fw {
     analysis.set_step(AnalysisStep::Buildings);
     generate_towns(state, data, random);
     generate_localities(state, data, random);
-    gf::Log::info("- towns and localities ({:g}s)", clock.elapsed_time().as_seconds());
+    generate_sections(state, data, random);
+    gf::Log::info("- towns, localities and sections ({:g}s)", clock.elapsed_time().as_seconds());
 
     if constexpr (Debug) {
       export_world_state("05_places.png", state, Floor::Ground);

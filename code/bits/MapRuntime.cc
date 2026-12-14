@@ -438,13 +438,13 @@ namespace fw {
       const uint8_t bits = direction_bit(direction_before) | direction_bit(direction_after);
 
       switch (bits) {
-        //     WSEN
-        case 0b0011: return RailNE;
-        case 0b0101: return RailNS;
-        case 0b0110: return RailSE;
-        case 0b1001: return RailNW;
-        case 0b1010: return RailWE;
-        case 0b1100: return RailSW;
+        //     NWSE
+        case 0b0011: return RailSE;
+        case 0b0101: return RailWE;
+        case 0b0110: return RailSW;
+        case 0b1001: return RailNE;
+        case 0b1010: return RailNS;
+        case 0b1100: return RailNW;
         default:
           assert(false);
           break;
@@ -539,17 +539,17 @@ namespace fw {
       // is not viewable on the minimap
 
       switch (bits) {
-        //     WSEN
-        case 0b0001: return u'│';
-        case 0b0010: return u'─';
-        case 0b0011: return u'╰';
-        case 0b0100: return u'│';
-        case 0b0101: return u'│';
-        case 0b0110: return u'╭';
-        case 0b1000: return u'─';
-        case 0b1001: return u'╯';
-        case 0b1010: return u'─';
-        case 0b1100: return u'╮';
+        //     NWSE
+        case 0b0001: return u'─';
+        case 0b0010: return u'│';
+        case 0b0011: return u'╭';
+        case 0b0100: return u'─';
+        case 0b0101: return u'─';
+        case 0b0110: return u'╮';
+        case 0b1000: return u'│';
+        case 0b1001: return u'╰';
+        case 0b1010: return u'│';
+        case 0b1100: return u'╯';
         default:
           gf::Log::debug("bits: {:b}", bits);
           assert(false);
