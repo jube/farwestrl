@@ -1159,28 +1159,6 @@ namespace fw {
      *
      */
 
-    namespace {
-
-      bool position_comparator(gf::Vec2I lhs, gf::Vec2I rhs)
-      {
-        return std::tie(lhs.x, lhs.y) < std::tie(rhs.x, rhs.y);
-      };
-
-      bool segment_comparator(gf::SegmentI lhs, gf::SegmentI rhs)
-      {
-        if (position_comparator(lhs.p0, rhs.p0)) {
-          return true;
-        }
-
-        if (position_comparator(rhs.p0, lhs.p0)) {
-          return false;
-        }
-
-        return position_comparator(lhs.p1, rhs.p1);
-      }
-
-    }
-
     void generate_roads(const RawWorld& raw, const MapState& state, NetworkState& network)
     {
       // triangulate the landscape
@@ -1207,7 +1185,7 @@ namespace fw {
         segment.p0 = points[i0];
         segment.p1 = points[i1];
 
-        if (!position_comparator(segment.p0, segment.p1)) {
+        if (segment.p0 > segment.p1) {
           std::swap(segment.p0, segment.p1);
         }
 
@@ -1220,7 +1198,7 @@ namespace fw {
         add_segment(triangle.p2, triangle.p0);
       }
 
-      std::ranges::sort(segments, segment_comparator);
+      std::ranges::sort(segments);
       auto erased_segments = std::ranges::unique(segments, [](gf::SegmentI lhs, gf::SegmentI rhs) { return lhs.p0 == rhs.p0 && lhs.p1 == rhs.p1; });
       segments.erase(erased_segments.begin(), erased_segments.end());
 
@@ -1264,7 +1242,7 @@ namespace fw {
         roads.insert(roads.end(), road.begin(), road.end());
       }
 
-      std::ranges::sort(roads, position_comparator);
+      std::ranges::sort(roads);
       auto erased_roads = std::ranges::unique(roads);
       roads.erase(erased_roads.begin(), erased_roads.end());
 
