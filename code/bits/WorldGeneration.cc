@@ -82,8 +82,8 @@ namespace fw {
 
     constexpr int32_t ReducedSectionDiameter = SectionDiameter / ReducedFactor;
     constexpr int MaxSectionMiss = 20000;
-    constexpr int32_t SectionMinDistanceFromTowns = 300;
-    constexpr int32_t SectionMinDistanceFromOther = 150;
+    constexpr int32_t SectionMinDistanceFromTowns = 150;
+    constexpr int32_t SectionMinDistanceFromOther = 75;
 
     constexpr int32_t RailSpacing = 2;
     constexpr int32_t StationHalfLength = 12;
