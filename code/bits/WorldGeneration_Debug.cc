@@ -118,7 +118,7 @@ namespace fw {
 
     auto put_landscape = [&](const auto& point, int diameter, gf::Color base_color)
     {
-      if (point.position == gf::vec(-1, -1)) {
+      if (point.position == NoPoint) {
         return;
       }
 

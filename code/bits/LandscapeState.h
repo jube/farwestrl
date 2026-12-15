@@ -11,6 +11,8 @@
 
 namespace fw {
 
+  constexpr gf::Vec2I NoPoint = { -1, -1 };
+
   constexpr std::size_t TownsCount = 5;
 
   constexpr int32_t TownsBlockSize = 6;
@@ -21,7 +23,7 @@ namespace fw {
   constexpr int32_t TownDiameter = 2 * TownRadius + 1;
 
   struct TownState {
-    gf::Vec2I position = { -1, -1 };
+    gf::Vec2I position = NoPoint;
   };
 
   template<typename Archive>
@@ -43,7 +45,7 @@ namespace fw {
   };
 
   struct LocalityState {
-    gf::Vec2I position = { -1, -1 };
+    gf::Vec2I position = NoPoint;
     LocalityType type = LocalityType::Farm;
   };
 
@@ -68,7 +70,7 @@ namespace fw {
   constexpr std::size_t SectionTypeCount = 6;
 
   struct SectionState {
-    gf::Vec2I position = { -1, -1 };
+    gf::Vec2I position = NoPoint;
     Floor floor = Floor::Ground;
     SectionType type = SectionType::Rocks;
   };
