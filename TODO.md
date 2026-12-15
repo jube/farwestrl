@@ -5,7 +5,6 @@
   - add huts and rocks in forest
   - add small lakes, huts, abandonned carts and rocks in prairie
   - add mining camps in mines and/or mountains
-  - add noise for building placement in towns
   - fix FloorUp/FloorDown: put it on the same position
 - Data
   - firearms:
@@ -20,6 +19,8 @@
   - add equipment
   - add characters
   - add things
+    - fire (for cooking)
+    - containers (remove from items)
   - make all the images for the items
 - UI:
   - add a menu for Inventory, Minimap, Help, Quit (and maybe others)
