@@ -850,6 +850,7 @@ namespace fw {
     namespace {
 
       constexpr std::size_t BarrierCount = 5;
+      constexpr int MaxGraveMiss = 20;
 
       std::array<int32_t, BarrierCount> compute_barriers(int32_t max_length, gf::Random* random)
       {
@@ -951,7 +952,28 @@ namespace fw {
 
       // second step: put tombstones and graves
 
+      int missed = 0;
+      const gf::Direction tombstone_direction = static_cast<gf::Direction>(random->compute_uniform_integer(4));
 
+      while (missed < MaxGraveMiss) {
+        const gf::Vec2I position = random->compute_position(SectionArea.shrink_by(3));
+
+        bool free = true;
+
+        for (const gf::Vec2I neighbor : section.map.compute_8_neighbors_range(position)) {
+          if (section.map(neighbor).decoration != MapCellDecoration::None) {
+            free = false;
+            break;
+          }
+        }
+
+        if (free) {
+          section.map(position).decoration = MapCellDecoration::Grave;
+          section.map(position + gf::displacement(tombstone_direction)).decoration = MapCellDecoration::Tombstone;
+        } else {
+          ++missed;
+        }
+      }
 
       return section;
     }
