@@ -37,9 +37,12 @@ namespace fw {
 
     // not walkable and transparent
 
-    Cactus = 0x4000,
+    Barrier = 0x4000,
+    Cactus,
+    Grave,
     RoundTable,
     Table,
+    Tombstone,
     Tree,
     Water,
     Window,
@@ -58,7 +61,7 @@ namespace fw {
 
   constexpr bool is_walkable(MapCellDecoration decoration)
   {
-    return decoration < MapCellDecoration::Cactus;
+    return decoration < MapCellDecoration::Barrier;
   }
 
   constexpr bool is_transparent(MapCellDecoration decoration)

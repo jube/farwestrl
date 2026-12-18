@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include <gf2/core/Direction.h>
+#include <gf2/core/Orientation.h>
 #include <gf2/core/Range.h>
 
 #include "LandscapeState.h"
@@ -846,6 +847,115 @@ namespace fw {
       return section;
     }
 
+    namespace {
+
+      constexpr std::size_t BarrierCount = 5;
+
+      std::array<int32_t, BarrierCount> compute_barriers(int32_t max_length, gf::Random* random)
+      {
+        std::array<int32_t, BarrierCount> barriers;
+
+        do {
+          for (int32_t& value : barriers) {
+            value = random->compute_uniform_integer(2, 6);
+          }
+        } while (std::ranges::fold_left(barriers, static_cast<int32_t>(BarrierCount - 1), std::plus<int32_t>()) >= max_length);
+
+        return barriers;
+      }
+
+    }
+
+    Place generate_cemetery_section(MapCellBiome biome, [[maybe_unused]] const WorldData& data, [[maybe_unused]] gf::Random* random)
+    {
+      Place section(SectionDiameter, biome);
+
+      // first step: put broken barriers around the cemetery
+
+      constexpr gf::Vec2I NW = SectionArea.position_at(gf::Orientation::NorthWest);
+      constexpr gf::Vec2I NE = SectionArea.position_at(gf::Orientation::NorthEast) - gf::dirx(2);
+      constexpr gf::Vec2I SW = SectionArea.position_at(gf::Orientation::SouthWest) - gf::diry(2);
+      constexpr gf::Vec2I SE = SectionArea.position_at(gf::Orientation::SouthEast) - gf::vec(2, 2);
+
+      constexpr gf::RectI OffsetRectangle = gf::RectI::from_size({ 2, 2 });
+
+      std::array<gf::Vec2I, 4> corners = {
+        NW + random->compute_position(OffsetRectangle),
+        NE + random->compute_position(OffsetRectangle),
+        SW + random->compute_position(OffsetRectangle),
+        SE + random->compute_position(OffsetRectangle),
+      };
+
+      auto put_barrier = [&](gf::Vec2I start, gf::Direction direction, int32_t length)
+      {
+        gf::Vec2I position = start;
+
+        for (int32_t i = 0; i < length; ++i) {
+          section.map(position).decoration = MapCellDecoration::Barrier;
+          position += gf::displacement(direction);
+        }
+      };
+
+      auto put_barriers_h = [&](gf::Vec2I corner0, gf::Vec2I corner1, int32_t min, int32_t max)
+      {
+        assert(corner0.x < corner1.x);
+        const int32_t max_length = corner1.x - corner0.x;
+        const std::array<int32_t, BarrierCount> barriers = compute_barriers(max_length, random);
+        int32_t remaining = max_length - std::ranges::fold_left(barriers, 0, std::plus<int32_t>()) - 1;
+
+        gf::Vec2I position = corner0;
+
+        for (std::size_t i = 0; i < BarrierCount - 1; ++i) {
+          put_barrier(position, gf::Direction::Right, barriers[i]);
+          position.x += barriers[i] + 1;
+
+          if (remaining > 0 && random->compute_bernoulli(0.6)) {
+            --remaining;
+            ++position.x;
+          }
+
+          position.y = random->compute_bernoulli(0.5) ? min : max;
+        }
+
+        put_barrier(corner1, gf::Direction::Left, barriers.back());
+      };
+
+      auto put_barriers_v = [&](gf::Vec2I corner0, gf::Vec2I corner1, int32_t min, int32_t max)
+      {
+        assert(corner0.y < corner1.y);
+        const int32_t max_length = corner1.y - corner0.y;
+        const std::array<int32_t, 5> barriers = compute_barriers(max_length, random);
+        int32_t remaining = max_length - std::ranges::fold_left(barriers, 0, std::plus<int32_t>()) - 1;
+
+        gf::Vec2I position = corner0;
+
+        for (std::size_t i = 0; i < BarrierCount - 1; ++i) {
+          put_barrier(position, gf::Direction::Down, barriers[i]);
+          position.y += barriers[i] + 1;
+
+          if (remaining > 0 && random->compute_bernoulli(0.6)) {
+            --remaining;
+            ++position.y;
+          }
+
+          position.x = random->compute_bernoulli(0.5) ? min : max;
+        }
+
+        put_barrier(corner1, gf::Direction::Up, barriers.back());
+      };
+
+      put_barriers_h(corners[0], corners[1], 0, 1);
+      put_barriers_h(corners[2], corners[3], SectionDiameter - 2, SectionDiameter - 1);
+      put_barriers_v(corners[0], corners[2], 0, 1);
+      put_barriers_v(corners[1], corners[3], SectionDiameter - 2, SectionDiameter - 1);
+
+      // second step: put tombstones and graves
+
+
+
+      return section;
+    }
+
     Place generate_no_section(MapCellBiome biome, [[maybe_unused]] const WorldData& data, [[maybe_unused]] gf::Random* random)
     {
       Place section(SectionDiameter, biome);
@@ -859,10 +969,13 @@ namespace fw {
   {
     switch (type) {
     case SectionType::BanditCamp:
+      return generate_no_section(biome, data, random); // TODO
     case SectionType::Cemetery:
+      return generate_cemetery_section(biome, data, random);
     case SectionType::Hut:
+      return generate_no_section(biome, data, random); // TODO
     case SectionType::MinerCamp:
-      return generate_no_section(biome, data, random);
+      return generate_no_section(biome, data, random); // TODO
     case SectionType::Lake:
       return generate_lake_section(biome, data, random);
     case SectionType::Rocks:

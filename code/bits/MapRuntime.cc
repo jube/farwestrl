@@ -209,9 +209,44 @@ namespace fw {
           character = u'\u2660'; /* '♠' */
           foreground_color = gf::darker(background_color, 0.25f);
           break;
+        case MapCellDecoration::Barrier:
+          {
+            const uint8_t neighbor_bits = compute_neighbor_bits<MapCellDecoration, &MapCell::decoration>(state, position, MapCellDecoration::Barrier);
+
+            // clang-format off
+            constexpr char16_t BarrierCharacters[] = {
+                                    // WSEN
+              u' ',                 // 0000
+              u'\u2502' /* '│' */,  // 0001
+              u'\u2500' /* '─' */,  // 0010
+              u'\u2514' /* '└' */,  // 0011
+              u'\u2502' /* '│' */,  // 0100
+              u'\u2502' /* '│' */,  // 0101
+              u'\u250C' /* '┌' */,  // 0110
+              u'\u251C' /* '├' */,  // 0111
+              u'\u2500' /* '─' */,  // 1000
+              u'\u2518' /* '┘' */,  // 1001
+              u'\u2500' /* '─' */,  // 1010
+              u'\u2534' /* '┴' */,  // 1011
+              u'\u2510' /* '┐' */,  // 1100
+              u'\u2524' /* '┤' */,  // 1101
+              u'\u252C' /* '┬' */,  // 1110
+              u'\u253C' /* '┼' */,  // 1111
+            };
+            // clang-format on
+
+            assert(neighbor_bits < std::size(BarrierCharacters));
+            character = BarrierCharacters[neighbor_bits];
+            foreground_color = 0x786744; // #786744
+          }
+          break;
         case MapCellDecoration::Cactus:
           character = generate_character({ u'!', gf::ConsoleChar::InvertedExclamationMark }, random);
           foreground_color = gf::darker(gf::Green, 0.3f);
+          break;
+        case MapCellDecoration::Grave:
+          character = gf::ConsoleChar::FullBlock;
+          foreground_color = gf::gray(0.4f);
           break;
         case MapCellDecoration::RoundTable:
           character = u'⊗';
@@ -220,6 +255,10 @@ namespace fw {
         case MapCellDecoration::Table:
           character = gf::ConsoleChar::FullBlock;
           foreground_color = gf::gray(0.2f);
+          break;
+        case MapCellDecoration::Tombstone:
+          character = u'\u2020' /* '†' */;
+          foreground_color = gf::gray(0.4f);
           break;
         case MapCellDecoration::Tree:
           character = generate_character({ u'φ', u'ψ', u'¥' }, random);

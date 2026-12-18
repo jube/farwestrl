@@ -56,11 +56,17 @@ namespace fw {
       case MapCellDecoration::SuitDiamond:
       case MapCellDecoration::SuitSpade:
         return std::nullopt;
+      case MapCellDecoration::Barrier:
+        return 0x786744;
       case MapCellDecoration::Cactus:
         return gf::darker(gf::Green, 0.3f);
+      case MapCellDecoration::Grave:
+        return gf::gray(0.4f);
       case MapCellDecoration::RoundTable:
       case MapCellDecoration::Table:
         return gf::gray(0.2f);
+      case MapCellDecoration::Tombstone:
+        return gf::gray(0.4f);
       case MapCellDecoration::Tree:
         return gf::darker(gf::Green, 0.7f);
       case MapCellDecoration::Water:
