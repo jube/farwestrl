@@ -10,6 +10,7 @@
 #include "MapCell.h"
 #include "ThingData.h"
 #include "ThingGeneration.h"
+#include "WorldData.h"
 
 namespace fw {
 
@@ -18,12 +19,226 @@ namespace fw {
   {
   }
 
+  namespace {
+
+    char rotate_part(char part, gf::Direction direction)
+    {
+      assert(direction != gf::Direction::Center);
+      const int8_t index = static_cast<int8_t>(direction);
+      assert(0 <= index && index < 4);
+
+      switch (part) {
+        case '.':
+          return ">.<^"[index];
+        case '<':
+          return ".<^>"[index];
+        case '^':
+          return "<^>."[index];
+        case '>':
+          return "^>.<"[index];
+        default:
+          break;
+      }
+
+      return part;
+    }
+
+    template<int32_t Size>
+    using Plan = std::array<std::string_view, Size>;
+
+    template<int32_t Size>
+    char compute_generic_building_part(const Plan<Size>& plan, gf::Vec2I position, gf::Direction direction)
+    {
+      assert(0 <= position.x && position.x < Size);
+      assert(0 <= position.y && position.y < Size);
+
+      char picture = '#';
+
+      switch (direction) {
+        case gf::Direction::Down:
+          picture = plan[position.y][position.x];
+          break;
+        case gf::Direction::Left:
+          picture = plan[Size - position.x - 1][position.y];
+          break;
+        case gf::Direction::Up:
+          picture = plan[Size - position.y - 1][Size - position.x - 1];
+          break;
+        case gf::Direction::Right:
+          picture = plan[position.x][Size - position.y - 1];
+          break;
+        default:
+          assert(false);
+          break;
+      }
+
+      return rotate_part(picture, direction);
+    }
+
+    template<int32_t Size>
+    gf::Direction compute_thing_direction(const Plan<Size>& plan, gf::Vec2I position, gf::Direction direction)
+    {
+      if (compute_generic_building_part<Size>(plan, position + gf::diry(-1), direction) == '.') {
+        return gf::Direction::Up;
+      }
+
+      if (compute_generic_building_part<Size>(plan, position + gf::diry(+1), direction) == '^') {
+        return gf::Direction::Down;
+      }
+
+      if (compute_generic_building_part<Size>(plan, position + gf::dirx(-1), direction) == '>') {
+        return gf::Direction::Left;
+      }
+
+      if (compute_generic_building_part<Size>(plan, position + gf::dirx(+1), direction) == '<') {
+        return gf::Direction::Right;
+      }
+
+      assert(false);
+      return gf::Direction::Center;
+    }
+
+    template<int32_t Size>
+    MapCellDecoration door_decoration(const Plan<Size>& plan, gf::Vec2I position, gf::Direction direction)
+    {
+      constexpr gf::RectI Area = gf::RectI::from_size({ Size, Size });
+
+      assert(compute_generic_building_part<Size>(plan, position, direction) == 'D');
+      assert(0 <= position.x && position.x < TownBuildingSize);
+      assert(0 <= position.y && position.y < TownBuildingSize);
+
+      auto check_wall = [&](gf::Vec2I offset) {
+        return Area.contains(position + offset) && compute_generic_building_part<Size>(plan, position + offset, direction) == '#';
+      };
+
+      if (check_wall(gf::dirx(+1))) {
+        assert(check_wall(gf::dirx(-1)));
+        return MapCellDecoration::HorizontalDoor;
+      }
+
+      assert(check_wall(gf::diry(+1)));
+      assert(check_wall(gf::diry(-1)));
+      return MapCellDecoration::VerticalDoor;
+    }
+
+    DoorState make_door(gf::Vec2I position, MapCellDecoration decoration)
+    {
+      const Location location = { .position = position, .floor = Floor::Ground };
+      const DoorDirection direction = decoration == MapCellDecoration::HorizontalDoor ? DoorDirection::Horizontal : DoorDirection::Vertical;
+      return { .location = location, .status = DoorStatus::Closed, .direction = direction };
+    }
+
+    template<int32_t Size>
+    void add_building_to_place(const Plan<Size>& plan, gf::Vec2I position, gf::Direction direction, Place& place, const WorldData& data, gf::Random* random)
+    {
+      assert(place.map.valid(position));
+      assert(place.map.valid(position + Size - 1));
+
+      for (const gf::Vec2I offset : gf::rectangle_range(gf::RectI::from_size({ Size, Size }))) {
+        const gf::Vec2I cell_position = position + offset;
+        const Location cell_location = { .position = cell_position, .floor = Floor::Ground };
+
+        auto add_thing = [&](ThingType type, ThingQuality quality) {
+          const gf::Direction thing_direction = compute_thing_direction<Size>(plan, offset, direction);
+          ThingState thing = generate_thing(type, quality, cell_location, thing_direction, data, random);
+          place.things.emplace_back(thing);
+        };
+
+        MapCell& cell = place.map(cell_position);
+        cell.region = MapCellBiome::Building;
+
+        const char part = compute_generic_building_part<Size>(plan, offset, direction);
+
+        switch (part) {
+          case '#': // wall
+            cell.decoration = MapCellDecoration::Wall;
+            break;
+          case 'A': // saloon desk (alcohol)
+            add_thing(ThingType::SaloonDesk, ThingQuality::Good);
+            break;
+          case 'B': // bank desk
+            add_thing(ThingType::BankDesk, ThingQuality::Good);
+            break;
+          case 'C': // blackjack table (card)
+            add_thing(ThingType::BlackjackTable, ThingQuality::Best);
+            break;
+          case 'D': // door
+            cell.decoration = door_decoration<Size>(plan, offset, direction);
+            place.doors.emplace_back(make_door(cell_position, cell.decoration));
+            break;
+          case 'H': // hotel desk
+            add_thing(ThingType::HotelDesk, ThingQuality::Good);
+            break;
+          case 'L': // marshal desk (law)
+            add_thing(ThingType::MarshalDesk, ThingQuality::Good);
+            break;
+          case 'M': // slot machines
+            add_thing(ThingType::SlotMachine, ThingQuality::Best);
+            break;
+          case 'O': // opaque window
+            cell.decoration = MapCellDecoration::OpaqueWindow;
+            break;
+          case 'P': // prayer chair
+            add_thing(ThingType::PrayerChair, ThingQuality::Good);
+            break;
+          case 'R': // round table
+            cell.decoration = MapCellDecoration::RoundTable;
+            break;
+          case 'S': // shop desk
+            add_thing(ThingType::ShopDesk, ThingQuality::Good);
+            break;
+          case 'T': // table
+            cell.decoration = MapCellDecoration::Table;
+            break;
+          case 'W': // window
+            cell.decoration = MapCellDecoration::Window;
+            break;
+          case 'Z': // bed (zzzz)
+            add_thing(ThingType::Bed, ThingQuality::Good);
+            break;
+          case '$': // dollar
+            cell.decoration = MapCellDecoration::Dollar;
+            break;
+          case 'a': // saloon chair (alcohol)
+            add_thing(ThingType::SaloonChair, ThingQuality::Good);
+            break;
+          case 'c': // club
+            cell.decoration = MapCellDecoration::SuitClub;
+            break;
+          case 'd': // diamond
+            cell.decoration = MapCellDecoration::SuitDiamond;
+            break;
+          case 'h': // heart
+            cell.decoration = MapCellDecoration::SuitHeart;
+            break;
+          case 'j': // Jesus
+            cell.decoration = MapCellDecoration::Cross;
+            break;
+          case 's': // spade
+            cell.decoration = MapCellDecoration::SuitSpade;
+            break;
+          case ' ': // nothing
+            break;
+          case '^':
+          case '.':
+          case '>':
+          case '<':
+            // action positions, nothing to do
+            break;
+          default:
+            assert(false);
+            break;
+        }
+      }
+    }
+
+  }
+
   /*
    * TOWN
    */
 
   constexpr gf::RectI TownMapArea = gf::RectI::from_size({ TownsBlockSize, TownsBlockSize });
-  constexpr gf::RectI BuildingArea = gf::RectI::from_size({ TownBuildingSize, TownBuildingSize });
   constexpr gf::RectI TownArea = gf::RectI::from_size({ TownDiameter, TownDiameter });
 
   namespace {
@@ -245,112 +460,7 @@ namespace fw {
      * Building
      */
 
-    char rotate_part(char part, gf::Direction direction)
-    {
-      assert(direction != gf::Direction::Center);
-      const int8_t index = static_cast<int8_t>(direction);
-      assert(0 <= index && index < 4);
-
-      switch (part) {
-        case '.':
-          return ">.<^"[index];
-        case '<':
-          return ".<^>"[index];
-        case '^':
-          return "<^>."[index];
-        case '>':
-          return "^>.<"[index];
-        default:
-          break;
-      }
-
-      return part;
-    }
-
-    template<int32_t Size, typename Plan>
-    char compute_generic_building_part(const Plan& plan, gf::Vec2I position, gf::Direction direction)
-    {
-      assert(0 <= position.x && position.x < Size);
-      assert(0 <= position.y && position.y < Size);
-
-      char picture = '#';
-
-      switch (direction) {
-        case gf::Direction::Down:
-          picture = plan[position.y][position.x];
-          break;
-        case gf::Direction::Left:
-          picture = plan[Size - position.x - 1][position.y];
-          break;
-        case gf::Direction::Up:
-          picture = plan[Size - position.y - 1][Size - position.x - 1];
-          break;
-        case gf::Direction::Right:
-          picture = plan[position.x][Size - position.y - 1];
-          break;
-        default:
-          assert(false);
-          break;
-      }
-
-      return rotate_part(picture, direction);
-    }
-
-    using TownBuildingPlan = std::array<std::string_view, TownBuildingSize>;
-
-    char compute_town_building_part(const TownBuildingPlan& plan, gf::Vec2I position, gf::Direction direction)
-    {
-      return compute_generic_building_part<TownBuildingSize>(plan, position, direction);
-    }
-
-    MapCellDecoration door_decoration(const TownBuildingPlan& plan, gf::Vec2I position, gf::Direction direction)
-    {
-      assert(compute_town_building_part(plan, position, direction) == 'D');
-      assert(0 <= position.x && position.x < TownBuildingSize);
-      assert(0 <= position.y && position.y < TownBuildingSize);
-
-      auto check_wall = [&](gf::Vec2I offset) {
-        return BuildingArea.contains(position + offset) && compute_town_building_part(plan, position + offset, direction) == '#';
-      };
-
-      if (check_wall(gf::dirx(+1))) {
-        assert(check_wall(gf::dirx(-1)));
-        return MapCellDecoration::HorizontalDoor;
-      }
-
-      assert(check_wall(gf::diry(+1)));
-      assert(check_wall(gf::diry(-1)));
-      return MapCellDecoration::VerticalDoor;
-    }
-
-    DoorState make_door(gf::Vec2I position, MapCellDecoration decoration)
-    {
-      const Location location = { .position = position, .floor = Floor::Ground };
-      const DoorDirection direction = decoration == MapCellDecoration::HorizontalDoor ? DoorDirection::Horizontal : DoorDirection::Vertical;
-      return { .location = location, .status = DoorStatus::Closed, .direction = direction };
-    }
-
-    gf::Direction thing_direction(const TownBuildingPlan& plan, gf::Vec2I position, gf::Direction direction)
-    {
-      if (compute_town_building_part(plan, position + gf::diry(-1), direction) == '.') {
-        return gf::Direction::Up;
-      }
-
-      if (compute_town_building_part(plan, position + gf::diry(+1), direction) == '^') {
-        return gf::Direction::Down;
-      }
-
-      if (compute_town_building_part(plan, position + gf::dirx(-1), direction) == '>') {
-        return gf::Direction::Left;
-      }
-
-      if (compute_town_building_part(plan, position + gf::dirx(+1), direction) == '<') {
-        return gf::Direction::Right;
-      }
-
-      assert(false);
-      return gf::Direction::Center;
-    }
+    using TownBuildingPlan = Plan<TownBuildingSize>;
 
     constexpr TownBuildingPlan Bank = {{
       "###########",
@@ -561,113 +671,12 @@ namespace fw {
 
     void add_building_to_town(const Building& building, gf::Vec2I position, Place& town, const WorldData& data, gf::Random* random)
     {
-
       if (TownArea.contains(position + building.offset) && TownArea.contains(position + building.offset + TownBuildingSize - 1)) {
         position += building.offset;
       }
 
-      assert(TownArea.contains(position));
-      assert(TownArea.contains(position + TownBuildingSize - 1));
-
       const TownBuildingPlan& plan = compute_basic_town_building_plan(building.type);
-
-      for (const gf::Vec2I offset : gf::rectangle_range(gf::RectI::from_size({ TownBuildingSize, TownBuildingSize }))) {
-        const gf::Vec2I cell_position = position + offset;
-        const Location cell_location = { .position = cell_position, .floor = Floor::Ground };
-
-        auto add_thing = [&](ThingType type, ThingQuality quality) {
-          const gf::Direction direction = thing_direction(plan, offset, building.direction);
-          ThingState thing = generate_thing(type, quality, cell_location, direction, data, random);
-          town.things.emplace_back(thing);
-        };
-
-        MapCell& cell = town.map(cell_position);
-        cell.region = MapCellBiome::Building;
-
-        const char part = compute_town_building_part(plan, offset, building.direction);
-
-        switch (part) {
-          case '#': // wall
-            cell.decoration = MapCellDecoration::Wall;
-            break;
-          case 'A': // saloon desk (alcohol)
-            add_thing(ThingType::SaloonDesk, ThingQuality::Good);
-            break;
-          case 'B': // bank desk
-            add_thing(ThingType::BankDesk, ThingQuality::Good);
-            break;
-          case 'C': // blackjack table (card)
-            add_thing(ThingType::BlackjackTable, ThingQuality::Best);
-            break;
-          case 'D': // door
-            cell.decoration = door_decoration(plan, offset, building.direction);
-            town.doors.emplace_back(make_door(cell_position, cell.decoration));
-            break;
-          case 'H': // hotel desk
-            add_thing(ThingType::HotelDesk, ThingQuality::Good);
-            break;
-          case 'L': // marshal desk (law)
-            add_thing(ThingType::MarshalDesk, ThingQuality::Good);
-            break;
-          case 'M': // slot machines
-            add_thing(ThingType::SlotMachine, ThingQuality::Best);
-            break;
-          case 'O': // opaque window
-            cell.decoration = MapCellDecoration::OpaqueWindow;
-            break;
-          case 'P': // prayer chair
-            add_thing(ThingType::PrayerChair, ThingQuality::Good);
-            break;
-          case 'R': // round table
-            cell.decoration = MapCellDecoration::RoundTable;
-            break;
-          case 'S': // shop desk
-            add_thing(ThingType::ShopDesk, ThingQuality::Good);
-            break;
-          case 'T': // table
-            cell.decoration = MapCellDecoration::Table;
-            break;
-          case 'W': // window
-            cell.decoration = MapCellDecoration::Window;
-            break;
-          case 'Z': // bed (zzzz)
-            add_thing(ThingType::Bed, ThingQuality::Good);
-            break;
-          case '$': // dollar
-            cell.decoration = MapCellDecoration::Dollar;
-            break;
-          case 'a': // saloon chair (alcohol)
-            add_thing(ThingType::SaloonChair, ThingQuality::Good);
-            break;
-          case 'c': // club
-            cell.decoration = MapCellDecoration::SuitClub;
-            break;
-          case 'd': // diamond
-            cell.decoration = MapCellDecoration::SuitDiamond;
-            break;
-          case 'h': // heart
-            cell.decoration = MapCellDecoration::SuitHeart;
-            break;
-          case 'j': // Jesus
-            cell.decoration = MapCellDecoration::Cross;
-            break;
-          case 's': // spade
-            cell.decoration = MapCellDecoration::SuitSpade;
-            break;
-          case ' ': // nothing
-            break;
-          case '^':
-          case '.':
-          case '>':
-          case '<':
-            // action positions, nothing to do
-            break;
-          default:
-            assert(false);
-            break;
-        }
-      }
-
+      add_building_to_place<TownBuildingSize>(plan, position, building.direction, town, data, random);
     }
 
   }
