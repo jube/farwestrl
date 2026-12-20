@@ -47,6 +47,12 @@ namespace fw {
     using Plan = std::array<std::string_view, Size>;
 
     template<int32_t Size>
+    constexpr bool check_plan(const Plan<Size>& plan)
+    {
+      return std::ranges::all_of(plan, [](std::string_view str) { return str.size() == static_cast<std::size_t>(Size); });
+    }
+
+    template<int32_t Size>
     char compute_generic_building_part(const Plan<Size>& plan, gf::Vec2I position, gf::Direction direction)
     {
       assert(0 <= position.x && position.x < Size);
@@ -475,6 +481,7 @@ namespace fw {
       "#   $ $   #",
       "##W##D##W##",
     }};
+    static_assert(check_plan<TownBuildingSize>(Bank));
 
     constexpr TownBuildingPlan Casino = {{
       "#####O#####",
@@ -489,6 +496,7 @@ namespace fw {
       "#       >M#",
       "##W##D##W##",
     }};
+    static_assert(check_plan<TownBuildingSize>(Casino));
 
     constexpr TownBuildingPlan Church = {{
       "###########",
@@ -503,6 +511,7 @@ namespace fw {
       "# PPP PPP #",
       "##W##D##W##",
     }};
+    static_assert(check_plan<TownBuildingSize>(Church));
 
     constexpr TownBuildingPlan ClothShop = {{
       "###########",
@@ -517,6 +526,7 @@ namespace fw {
       "#         #",
       "##W##D##W##",
     }};
+    static_assert(check_plan<TownBuildingSize>(ClothShop));
 
     constexpr TownBuildingPlan FoodShop = {{
       "###########",
@@ -531,6 +541,7 @@ namespace fw {
       "#         #",
       "##W##D##W##",
     }};
+    static_assert(check_plan<TownBuildingSize>(FoodShop));
 
     constexpr TownBuildingPlan Hotel = {{
       "###########",
@@ -545,6 +556,7 @@ namespace fw {
       "# Z #   T #",
       "#####D#####",
     }};
+    static_assert(check_plan<TownBuildingSize>(Hotel));
 
     constexpr TownBuildingPlan House1 = {{
       "###O#######",
@@ -559,6 +571,7 @@ namespace fw {
       "#         #",
       "###O#D#O###",
     }};
+    static_assert(check_plan<TownBuildingSize>(House1));
 
     constexpr TownBuildingPlan House2 = {{
       "#######O###",
@@ -573,6 +586,7 @@ namespace fw {
       "#   # #   #",
       "##O##D#####",
     }};
+    static_assert(check_plan<TownBuildingSize>(House2));
 
     constexpr TownBuildingPlan House3 = {{
       "###########",
@@ -587,6 +601,7 @@ namespace fw {
       "#         #",
       "#####D##O##",
     }};
+    static_assert(check_plan<TownBuildingSize>(House3));
 
     constexpr TownBuildingPlan MarshalOffice = {{
       "###D#######",
@@ -601,6 +616,7 @@ namespace fw {
       "#      #  #",
       "##W##D#####",
     }};
+    static_assert(check_plan<TownBuildingSize>(MarshalOffice));
 
     constexpr TownBuildingPlan Saloon = {{
       "###########",
@@ -615,6 +631,7 @@ namespace fw {
       "# ^a< >a^ #",
       "##W##D##W##",
     }};
+    static_assert(check_plan<TownBuildingSize>(Saloon));
 
     constexpr TownBuildingPlan Template = {{
       "###########",
@@ -629,8 +646,9 @@ namespace fw {
       "#         #",
       "#####D#####",
     }};
+    static_assert(check_plan<TownBuildingSize>(Template));
 
-    const TownBuildingPlan& compute_basic_town_building_plan(BuildingType type)
+    const TownBuildingPlan& compute_town_building_plan(BuildingType type)
     {
       switch (type) {
       case BuildingType::Empty:
@@ -675,7 +693,7 @@ namespace fw {
         position += building.offset;
       }
 
-      const TownBuildingPlan& plan = compute_basic_town_building_plan(building.type);
+      const TownBuildingPlan& plan = compute_town_building_plan(building.type);
       add_building_to_place<TownBuildingSize>(plan, position, building.direction, town, data, random);
     }
 
@@ -987,6 +1005,63 @@ namespace fw {
       return section;
     }
 
+    constexpr int32_t HutSize = 7;
+
+    using HutPlan = Plan<HutSize>;
+
+    constexpr HutPlan Hut0 = {
+      "#######",
+      "O  #>Z#",
+      "#  #  O",
+      "#D##D##",
+      "W T   #",
+      "#     W",
+      "###D###",
+    };
+    static_assert(check_plan<HutSize>(Hut0));
+
+    constexpr HutPlan Hut1 = {
+      "#####O#",
+      "O   D #",
+      "##### #",
+      "OZ< D #",
+      "##### #",
+      "OT    W",
+      "###D###",
+    };
+    static_assert(check_plan<HutSize>(Hut1));
+
+    const HutPlan& compute_hut_plan(gf::Random* random)
+    {
+      const int32_t choice = random->compute_uniform_integer(2);
+
+      switch (choice) {
+        case 0:
+          return Hut0;
+        case 1:
+          return Hut1;
+        default:
+          assert(false);
+          break;
+      }
+
+      return Hut0;
+    }
+
+    Place generate_hut_section(MapCellBiome biome, const WorldData& data, gf::Random* random)
+    {
+      constexpr gf::RectI HutArea = gf::RectI::from_size({ SectionDiameter - HutSize, SectionDiameter - HutSize });
+
+      const gf::Direction direction = static_cast<gf::Direction>(random->compute_uniform_integer(4));
+      const gf::Vec2I position = random->compute_position(HutArea);
+      const HutPlan& plan = compute_hut_plan(random);
+
+      Place section(SectionDiameter, biome);
+      add_building_to_place<HutSize>(plan, position, direction, section, data, random);
+      return section;
+    }
+
+
     Place generate_no_section(MapCellBiome biome, [[maybe_unused]] const WorldData& data, [[maybe_unused]] gf::Random* random)
     {
       Place section(SectionDiameter, biome);
@@ -1004,7 +1079,7 @@ namespace fw {
     case SectionType::Cemetery:
       return generate_cemetery_section(biome, data, random);
     case SectionType::Hut:
-      return generate_no_section(biome, data, random); // TODO
+      return generate_hut_section(biome, data, random);
     case SectionType::MinerCamp:
       return generate_no_section(biome, data, random); // TODO
     case SectionType::Lake:

@@ -1198,9 +1198,9 @@ namespace fw {
         for (const gf::Vec2I position : place.map.position_range()) {
           const MapCell& from = place.map(position);
           MapCell& to = state.map.ground(position + section_offset);
-          assert(to.region == from.region);
+          assert(from.region == MapCellBiome::Building || to.region == from.region);
 
-          if (from.decoration != MapCellDecoration::None) {
+          if (from.region == MapCellBiome::Building || from.decoration != MapCellDecoration::None) {
             to.decoration = from.decoration;
           }
         }
