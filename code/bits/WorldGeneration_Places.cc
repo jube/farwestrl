@@ -1010,23 +1010,23 @@ namespace fw {
     using HutPlan = Plan<HutSize>;
 
     constexpr HutPlan Hut0 = {
-      "#######",
-      "O  #>Z#",
-      "#  #  O",
-      "#D##D##",
-      "W T   #",
-      "#     W",
+      "###O###",
+      "#   >Z#",
+      "#     #",
       "###D###",
+      "#    T#",
+      "#     #",
+      "##D#W##",
     };
     static_assert(check_plan<HutSize>(Hut0));
 
     constexpr HutPlan Hut1 = {
-      "#####O#",
-      "O   D #",
+      "##O####",
+      "#   # #",
+      "#   D #",
+      "#Z< # #",
       "##### #",
-      "OZ< D #",
-      "##### #",
-      "OT    W",
+      "#T    W",
       "###D###",
     };
     static_assert(check_plan<HutSize>(Hut1));

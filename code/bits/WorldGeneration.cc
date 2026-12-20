@@ -1208,6 +1208,8 @@ namespace fw {
           MapCell& to = state.map.ground(position + section_offset);
           assert(from.region == MapCellBiome::Building || to.region == from.region);
 
+          to.region = from.region;
+
           if (from.region == MapCellBiome::Building || from.decoration != MapCellDecoration::None) {
             to.decoration = from.decoration;
           }
