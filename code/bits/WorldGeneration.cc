@@ -1136,6 +1136,26 @@ namespace fw {
      * Step W. Create towns
      */
 
+    void update_world_with_place(WorldState& state, Place& place, gf::Vec2I offset)
+    {
+      // add things
+
+      for (ThingState& thing : place.things) {
+        thing.location.position += offset;
+      }
+
+      state.things.insert(state.things.end(), place.things.begin(), place.things.end());
+
+      // add doors
+
+      for (DoorState& door : place.doors) {
+        door.location.position += offset;
+      }
+
+      state.doors.insert(state.doors.end(), place.doors.begin(), place.doors.end());
+    }
+
+
     void generate_towns(WorldState& state, const WorldData& data, gf::Random* random)
     {
       for (const TownState& town : state.map.landscape.towns) {
@@ -1147,21 +1167,7 @@ namespace fw {
           state.map.ground(position + town_offset) = place.map(position);
         }
 
-        // add things
-
-        for (ThingState& thing : place.things) {
-          thing.location.position += town_offset;
-        }
-
-        state.things.insert(state.things.end(), place.things.begin(), place.things.end());
-
-        // add doors
-
-        for (DoorState& door : place.doors) {
-          door.location.position += town_offset;
-        }
-
-        state.doors.insert(state.doors.end(), place.doors.begin(), place.doors.end());
+        update_world_with_place(state, place, town_offset);
       }
     }
 
@@ -1179,6 +1185,8 @@ namespace fw {
         for (const gf::Vec2I position : place.map.position_range()) {
           state.map.ground(position + locality_offset) = place.map(position);
         }
+
+        update_world_with_place(state, place, locality_offset);
       }
     }
 
@@ -1204,6 +1212,8 @@ namespace fw {
             to.decoration = from.decoration;
           }
         }
+
+        update_world_with_place(state, place, section_offset);
       }
     }
 
