@@ -13,7 +13,7 @@ namespace fw {
 
   namespace {
 
-    constexpr int32_t InventoryListLength = 22;
+    constexpr int32_t InventoryListLength = 15;
     constexpr int32_t ItemListPageSize = ItemListConsoleSize.y - 3;
 
   }

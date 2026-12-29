@@ -1204,14 +1204,14 @@ namespace fw {
         const gf::Vec2I section_offset = section.position - SectionRadius;
 
         for (const gf::Vec2I position : place.map.position_range()) {
-          const MapCell& from = place.map(position);
-          MapCell& to = state.map.ground(position + section_offset);
-          assert(from.region == MapCellBiome::Building || to.region == from.region);
+          const MapCell& source = place.map(position);
+          MapCell& target = state.map.ground(position + section_offset);
+          assert(source.region == MapCellBiome::Building || target.region == source.region);
 
-          to.region = from.region;
+          target.region = source.region;
 
-          if (from.region == MapCellBiome::Building || from.decoration != MapCellDecoration::None) {
-            to.decoration = from.decoration;
+          if (source.region == MapCellBiome::Building || source.decoration != MapCellDecoration::None) {
+            target.decoration = source.decoration;
           }
         }
 

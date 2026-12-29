@@ -13,11 +13,11 @@ namespace fw {
 
     static_assert(ItemListConsoleSize.y == ItemPreviewConsoleSize.y);
 
-    constexpr gf::Vec2I InventoryConsoleSize = { 2 + ItemListConsoleSize.x + ItemPreviewConsoleSize.x, 2 + ItemPreviewConsoleSize.y };
+    constexpr gf::Vec2I InventoryConsoleSize = { ItemListConsoleSize.x + ItemPreviewConsoleSize.x, ItemPreviewConsoleSize.y };
     constexpr gf::Vec2I InventoryConsolePosition = (GameBoxSize - InventoryConsoleSize) / 2;
 
-    constexpr gf::Vec2I InventoryListPosition = { 1, 1 };
-    constexpr gf::Vec2I InventoryPreviewPosition = { 1 + ItemListConsoleSize.x, 1 };
+    constexpr gf::Vec2I InventoryListPosition = { 0, 0 };
+    constexpr gf::Vec2I InventoryPreviewPosition = { ItemListConsoleSize.x, 0 };
 
   }
 
@@ -56,7 +56,7 @@ namespace fw {
     const gf::ConsoleStyle& style = ui_default_style();
 
     gf::console_clear(m_console, style);
-    gf::console_draw_frame(m_console, gf::RectI::from_size(InventoryConsoleSize), style);
+    // gf::console_draw_frame(m_console, gf::RectI::from_size(InventoryConsoleSize), style);
 
     m_list_entity.render(m_list_console);
     gf::console_blit_to(m_list_console, m_console, InventoryListPosition);

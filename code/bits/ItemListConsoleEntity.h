@@ -5,12 +5,11 @@
 #include <gf2/core/ConsoleEntity.h>
 
 #include "InventoryState.h"
-#include "ItemState.h"
 
 namespace fw {
   class FarWest;
 
-  constexpr gf::Vec2I ItemListConsoleSize = { 29, 43 };
+  constexpr gf::Vec2I ItemListConsoleSize = { 23, 45 };
 
   class ItemListConsoleEntity : public gf::ConsoleEntity {
   public:

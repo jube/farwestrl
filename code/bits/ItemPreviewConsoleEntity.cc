@@ -16,7 +16,7 @@ namespace fw {
     constexpr gf::Vec2I ItemPreviewImagePosition = { (ItemPreviewConsoleSize.x - ItemImageSize) / 2, 5 };
     constexpr gf::Vec2I ItemPreviewNamePosition = { ItemPreviewConsoleSize.x / 2, 27 };
     constexpr gf::Vec2I ItemPreviewDescriptionPosition = { ItemPreviewImagePosition.x, 30 };
-    constexpr int32_t ItemPreviewDescriptionWidth = 19;
+    constexpr int32_t ItemPreviewDescriptionWidth = 15;
 
   }
 

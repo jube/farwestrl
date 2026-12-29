@@ -96,38 +96,40 @@ namespace fw {
 
     gf::Vec2I position = CharacterBoxPosition + 1;
 
-    const Date current_date = state->current_date;
-    gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=date>{}</>", current_date.to_string());
-    gf::console_print_picture(console, position + gf::dirx(12), gf::ConsoleAlignment::Left, rich_style, "<style={}>{}</>", phase_style(runtime->phase), phase_symbol(runtime->phase));
+    constexpr int32_t InnerBoxWidth = CharacterBoxSize.x - 2;
 
-    position.y += 2;
+    const std::string current_date = state->current_date.to_string();
+    gf::console_print_text(console, position + gf::dirx(InnerBoxWidth - 2), gf::ConsoleAlignment::Right, rich_style, "<style=date>{}</>", current_date);
+    gf::console_print_picture(console, position + gf::dirx(InnerBoxWidth - 1), gf::ConsoleAlignment::Right, rich_style, "<style={}>{}</>", phase_style(runtime->phase), phase_symbol(runtime->phase));
+
+    // position.y += 2;
 
     const ActorState& hero = state->hero();
     const HumanComponent& component = hero.component.from<ActorType::Human>();
 
     gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=hero>{}</>", component.name);
-    ++position.y;
-    gf::console_print_picture(console, position, gf::ConsoleAlignment::Left, rich_style, "<style={}>{}</>", gender_style(component.gender), gender_symbol(component.gender));
-    gf::console_print_text(console, position + gf::dirx(1), gf::ConsoleAlignment::Left, rich_style, "{} year old", component.age);
+    // ++position.y;
+    gf::console_print_picture(console, position + gf::dirx(13), gf::ConsoleAlignment::Left, rich_style, "<style={}>{}</>", gender_style(component.gender), gender_symbol(component.gender));
+    gf::console_print_text(console, position + gf::dirx(14), gf::ConsoleAlignment::Left, rich_style, "{} year old", component.age);
 
     position.y += 2;
 
     gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=health>HP</>:");
     gf::console_print_picture(console, position + gf::dirx(2), gf::ConsoleAlignment::Left, rich_style, "<style=health>{}</><style=non_health>{}</>", health_bar(component.body.health), health_bar(MaxHealth - component.body.health));
 
-    position.y += 2;
+    position.y += 1;
 
     auto print_attribute_stat = [&](std::string_view attribute_name, std::string_view attribute_style, int8_t attribute, std::string_view stat_name, gf::Color stat_color, const Stat& stat) {
       gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style={}>{}</>: {}", attribute_style, attribute_name, attribute);
-      ++position.y;
+      // ++position.y;
 
-      const int stat_bar = (stat * (CharacterBoxSize.w - 2) / 100).as_int();
+      const int stat_bar = (stat * (InnerBoxWidth - 4) / 100).as_int();
 
-      for (int x = 0; x < CharacterBoxSize.w - 2; ++x) {
-        gf::console_write_background(console, position + gf::dirx(x), x <= stat_bar ? stat_color : gf::Gray);
+      for (int x = 0; x < InnerBoxWidth - 4; ++x) {
+        gf::console_write_background(console, position + gf::dirx(x + 4), x <= stat_bar ? stat_color : gf::Gray);
       }
 
-      gf::console_print_text(console, position, gf::ConsoleAlignment::Left, gf::Black, "{}: {}", stat_name, stat.as_int());
+      gf::console_print_text(console, position + gf::dirx(4), gf::ConsoleAlignment::Left, gf::Black, "{}: {}", stat_name, stat.as_int());
       ++position.y;
     };
 
@@ -138,37 +140,35 @@ namespace fw {
     ++position.y;
 
     gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=weapon>Weapon</>: {}", component.weapon.data ? component.weapon.data->label.tag : "-");
-    ++position.y;
 
     if (component.projectile.data) {
       assert(component.projectile.data->element.type() == ItemType::Projectile);
       const ProjectileElement& projectile_element = component.projectile.data->element.from<ItemType::Projectile>();
 
-      gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=weapon>Projectiles</>: {} × {}", component.projectile.data.tag, component.projectile.count); // only for distance weapons
-
-      ++position.y;
-
       assert(component.weapon.data->element.type() == ItemType::DistanceWeapon);
       const DistanceWeaponElement& weapon_element = component.weapon.data->element.from<ItemType::DistanceWeapon>();
       const DistanceWeaponComponent& weapon_component = component.weapon.component.from<ItemType::DistanceWeapon>();
 
-      gf::console_write_picture(console, position, u'║' /* u'[' */, gf::White);
+      // display the projectiles in the weapon
+
+      const int32_t projectile_start = InnerBoxWidth - weapon_element.capacity;
 
       for (int16_t i = 0; i < weapon_component.projectiles; ++i) {
-        gf::console_write_picture(console, position + gf::dirx(1 + i), component.projectile.data->display.picture, component.projectile.data->display.color);
+        gf::console_write_picture(console, position + gf::dirx(projectile_start + i), component.projectile.data->display.picture, component.projectile.data->display.color);
       }
 
       for (int16_t i = weapon_component.projectiles; i < weapon_element.capacity; ++i) {
-        gf::console_write_picture(console, position + gf::dirx(1 + i), projectile_element.empty.picture, projectile_element.empty.color);
+        gf::console_write_picture(console, position + gf::dirx(projectile_start + i), projectile_element.empty.picture, projectile_element.empty.color);
       }
 
-      gf::console_write_picture(console, position + gf::dirx(1 + weapon_element.capacity), u'║' /* u']' */, gf::White);
+      // display the available projectiles
 
-
-    } else {
-      gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=weapon>Projectiles</>: -");
       ++position.y;
-      gf::console_write_picture(console, position, "║║", rich_style.default_style());
+
+      gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=weapon>Projectiles</>: {} × {}", component.projectile.data.tag, component.projectile.count); // only for distance weapons
+    } else {
+      ++position.y;
+      gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=weapon>Projectiles</>: -");
     }
 
     position.y += 2;

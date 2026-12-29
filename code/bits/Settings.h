@@ -12,23 +12,42 @@ namespace fw {
   constexpr gf::Vec2I WorldSize = { WorldBasicSize, WorldBasicSize };
   constexpr gf::Vec2I WorldCenter = WorldSize / 2;
 
-  constexpr gf::Vec2I ConsoleSize = { 96, 54 };
-  // constexpr gf::Vec2I ConsoleSize = { 80, 45 };
+  /*
+   * Layout:
+   *
+   * 0                  45
+   * +------------------+-------------+ 0
+   * |                  |CharacterBox |
+   * |                  |   35x15     |
+   * |                  +-------------+ 15
+   * |     GameBox      |ContextualBox|
+   * |      45x45       |   35x20     |
+   * |                  +-------------+ 35
+   * |                  | MessageBox  |
+   * |                  |   35x10     |
+   * +------------------+-------------+
+   *
+   * - GameBox is square so that no direction is privilegied
+   * - MessageBox is split between the log and the keys
+   */
+
+  // constexpr gf::Vec2I ConsoleSize = { 96, 54 };
+  constexpr gf::Vec2I ConsoleSize = { 80, 45 };
 
   constexpr gf::Vec2I GameBoxPosition = { 0, 0 };
-  constexpr gf::Vec2I GameBoxSize = { 72, 48 };
+  constexpr gf::Vec2I GameBoxSize = { 45, 45 };
   constexpr gf::RectI GameBox = gf::RectI::from_position_size(GameBoxPosition, GameBoxSize);
 
-  constexpr gf::Vec2I MessageBoxPosition = { 0, 48 };
-  constexpr gf::Vec2I MessageBoxSize = { 72, 6 };
+  constexpr gf::Vec2I MessageBoxPosition = { 45, 35 };
+  constexpr gf::Vec2I MessageBoxSize = { 35, 10 };
   constexpr gf::RectI MessageBox = gf::RectI::from_position_size(MessageBoxPosition, MessageBoxSize);
 
-  constexpr gf::Vec2I CharacterBoxPosition = { 72, 0 };
-  constexpr gf::Vec2I CharacterBoxSize = { 24, 27 };
+  constexpr gf::Vec2I CharacterBoxPosition = { 45, 0 };
+  constexpr gf::Vec2I CharacterBoxSize = { 35, 15 };
   constexpr gf::RectI CharacterBox = gf::RectI::from_position_size(CharacterBoxPosition, CharacterBoxSize);
 
-  constexpr gf::Vec2I ContextualBoxPosition = { 72, 27 };
-  constexpr gf::Vec2I ContextualBoxSize = { 24, 27 };
+  constexpr gf::Vec2I ContextualBoxPosition = { 45, 15 };
+  constexpr gf::Vec2I ContextualBoxSize = { 35, 20 };
   constexpr gf::RectI ContextualBox = gf::RectI::from_position_size(ContextualBoxPosition, ContextualBoxSize);
 
   constexpr int32_t HeroVisionRange = 30;

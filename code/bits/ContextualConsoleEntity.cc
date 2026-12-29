@@ -17,7 +17,6 @@ namespace fw {
 
     constexpr int32_t ScanningActorHeight = 18;
     constexpr int32_t ScanningItemHeight = 6;
-    static_assert(ScanningActorHeight + ScanningItemHeight + 1 == ContextualContentSize.y);
   }
 
   ContextualConsoleEntity::ContextualConsoleEntity(FarWest* game)
