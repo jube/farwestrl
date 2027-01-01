@@ -21,7 +21,6 @@ namespace fw {
   , kickoff_creation(this)
   , adventure_primary(this)
   , adventure_control(this)
-  , adventure_inventory(this)
   , adventure_help(this)
   , adventure_quit(this)
   , adventure_save(this)

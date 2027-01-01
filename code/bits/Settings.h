@@ -45,6 +45,8 @@ namespace fw {
   constexpr gf::Vec2I ContextualBoxSize = { 35, 30 };
   constexpr gf::RectI ContextualBox = gf::RectI::from_position_size(ContextualBoxPosition, ContextualBoxSize);
 
+  constexpr gf::Vec2I ContextualContentSize = ContextualBoxSize - 2;
+
   constexpr int32_t HeroVisionRange = 30;
   constexpr int32_t HeroVisionFadeDistance = 5;
 

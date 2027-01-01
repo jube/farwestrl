@@ -9,7 +9,7 @@
 namespace fw {
   class FarWest;
 
-  constexpr gf::Vec2I ItemPreviewConsoleSize = { 22, 45 };
+  constexpr gf::Vec2I ItemPreviewConsoleSize = { 33, 10 };
 
   class ItemPreviewConsoleEntity : public gf::ConsoleEntity {
   public:

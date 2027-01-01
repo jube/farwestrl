@@ -13,7 +13,7 @@ namespace fw {
 
   namespace {
 
-    constexpr int32_t InventoryListLength = 15;
+    constexpr int32_t InventoryListLength = 26;
     constexpr int32_t ItemListPageSize = ItemListConsoleSize.y - 3;
 
   }
@@ -88,10 +88,9 @@ namespace fw {
     const gf::ConsoleRichStyle& rich_style = ui_rich_style();
 
     gf::console_clear(console, style);
-    gf::console_draw_frame(console, gf::RectI::from_size(ItemListConsoleSize), style);
 
     if (!m_state->items.empty()) {
-      gf::Vec2I position = { 3, 2 };
+      gf::Vec2I position = { 2, 1 };
 
       const int32_t size = static_cast<int32_t>(m_state->items.size());
       const int32_t start_index = m_current_page * ItemListPageSize;
@@ -103,7 +102,7 @@ namespace fw {
           gf::console_write_picture(console, position - gf::dirx(2), u'\u2192' /* '→' */, style);
         }
 
-        gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "{:.<42}", item.data->label.tag);
+        gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "{:.<50}", item.data->label.tag);
         gf::console_print_text(console, position + gf::dirx(InventoryListLength), gf::ConsoleAlignment::Right, rich_style, "{}", item.count);
         ++position.y;
       }

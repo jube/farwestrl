@@ -64,7 +64,7 @@ namespace fw {
 
   const gf::ConsoleStyle& ui_default_style()
   {
-    static constexpr gf::ConsoleStyle DefaultStyle = { gf::White, RpgBlue };
+    static constexpr gf::ConsoleStyle DefaultStyle = gf::White;
     return DefaultStyle;
   }
 

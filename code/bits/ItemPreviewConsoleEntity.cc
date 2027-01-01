@@ -6,17 +6,16 @@
 #include "ActorState.h"
 #include "FarWest.h"
 #include "ItemData.h"
-#include "Settings.h"
 #include "Styles.h"
 
 namespace fw {
 
   namespace {
 
-    constexpr gf::Vec2I ItemPreviewImagePosition = { (ItemPreviewConsoleSize.x - ItemImageSize) / 2, 5 };
-    constexpr gf::Vec2I ItemPreviewNamePosition = { ItemPreviewConsoleSize.x / 2, 27 };
-    constexpr gf::Vec2I ItemPreviewDescriptionPosition = { ItemPreviewImagePosition.x, 30 };
-    constexpr int32_t ItemPreviewDescriptionWidth = 15;
+    // constexpr gf::Vec2I ItemPreviewImagePosition = { (ItemPreviewConsoleSize.x - ItemImageSize) / 2, 5 };
+    constexpr gf::Vec2I ItemPreviewNamePosition = { 0, 0 };
+    constexpr gf::Vec2I ItemPreviewDescriptionPosition = { 3, 1 };
+    constexpr int32_t ItemPreviewDescriptionWidth = 25;
 
   }
 
@@ -49,11 +48,12 @@ namespace fw {
     const gf::ConsoleRichStyle& rich_style = ui_rich_style();
 
     gf::console_clear(console, style);
-    gf::console_draw_frame(console, gf::RectI::from_size(ItemPreviewConsoleSize), style);
+    // gf::console_draw_frame(console, gf::RectI::from_size(ItemPreviewConsoleSize), style);
 
-    gf::console_blit_to(m_data->image, console, ItemPreviewImagePosition);
+    // gf::console_blit_to(m_data->image, console, ItemPreviewImagePosition);
 
-    gf::console_print_text(console, ItemPreviewNamePosition, gf::ConsoleAlignment::Center, rich_style, "<style=item>{}</>", m_data->label.tag);
+    gf::console_write_picture(console, ItemPreviewNamePosition, u'\u2192' /* '→' */, style);
+    gf::console_print_text(console, ItemPreviewNamePosition + gf::dirx(2), gf::ConsoleAlignment::Left, rich_style, "<style=item>{}</>", m_data->label.tag);
 
     gf::Vec2I position = ItemPreviewDescriptionPosition;
 
@@ -105,8 +105,6 @@ namespace fw {
 
     gf::console_print_text(console, position, gf::ConsoleAlignment::Left, rich_style, "<style=property>Display</>:");
     gf::console_write_picture(console, position + gf::dirx(ItemPreviewDescriptionWidth), m_data->display.picture, { m_data->display.color, gf::White });
-    ++position.y;
-
     ++position.y;
 
     switch (m_data->type()) {

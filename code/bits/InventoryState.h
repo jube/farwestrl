@@ -1,8 +1,6 @@
 #ifndef FW_INVENTORY_STATE_H
 #define FW_INVENTORY_STATE_H
 
-#include <cstdint>
-
 #include <vector>
 
 #include "Dollar.h"

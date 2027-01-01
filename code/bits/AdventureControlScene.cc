@@ -82,6 +82,7 @@ namespace fw {
     }
 
     settings.actions.emplace("inventory"_id, gf::instantaneous_action().add_keycode_control(gf::Keycode::I));
+    settings.actions.emplace("minimap"_id, gf::instantaneous_action().add_scancode_control(gf::Scancode::Tab));
     settings.actions.emplace("help"_id, gf::instantaneous_action().add_keycode_control(gf::Keycode::H).add_scancode_control(gf::Scancode::F1));
 
     settings.actions.emplace("mount"_id, gf::instantaneous_action().add_keycode_control(gf::Keycode::M));
@@ -156,7 +157,11 @@ namespace fw {
     }
 
     if (m_action_group.active("inventory"_id)) {
-      m_game->replace_scene(&m_game->adventure_inventory);
+      // TODO?
+    }
+
+    if (m_action_group.active("minimap"_id)) {
+      // TODO?
     }
 
     if (m_action_group.active("help"_id)) {
