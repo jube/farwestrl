@@ -3,6 +3,7 @@
 
 #include <gf2/core/Time.h>
 #include <gf2/core/ConsoleEntity.h>
+#include <gf2/core/Event.h>
 
 namespace fw {
   class FarWest;
@@ -10,6 +11,9 @@ namespace fw {
   class JournalConsoleEntity : public gf::ConsoleEntity {
   public:
     JournalConsoleEntity(FarWest* game);
+
+    void process_event(const gf::Event& event);
+    void handle_actions();
 
     void update(gf::Time time) override;
     void render(gf::Console& console) override;

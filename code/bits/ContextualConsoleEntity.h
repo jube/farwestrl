@@ -1,12 +1,25 @@
 #ifndef FW_CONTEXTUAL_CONSOLE_ENTITY_H
 #define FW_CONTEXTUAL_CONSOLE_ENTITY_H
 
-#include <gf2/core/ConsoleEntity.h>
+#include <cstdint>
 
-#include "Date.h"
+#include <gf2/core/ActionGroup.h>
+#include <gf2/core/ActionSettings.h>
+#include <gf2/core/ConsoleEntity.h>
+#include <gf2/core/Event.h>
+
+#include "JournalConsoleEntity.h"
+#include "MinimapConsoleEntity.h"
+#include "SurroundingsConsoleEntity.h"
 
 namespace fw {
   class FarWest;
+
+  enum class Context : uint32_t {
+    Journal,
+    Surroundings,
+    Minimap,
+  };
 
   class ContextualConsoleEntity : public gf::ConsoleEntity {
   public:
@@ -15,24 +28,20 @@ namespace fw {
     void update(gf::Time time) override;
     void render(gf::Console& console) override;
 
+    void process_event(const gf::Event& event);
+    void handle_actions();
+
   private:
-    void update_scanning();
-    void render_scanning(gf::Console& console);
+    static gf::ActionGroupSettings compute_settings();
 
     FarWest* m_game = nullptr;
-    Date m_latest_update = {};
+    gf::ActionGroup m_action_group;
 
-    struct Element {
-      char16_t picture;
-      std::string name;
-      gf::Color foreground;
-      gf::Color background;
-      gf::Vec2I position;
-      int32_t distance;
-    };
+    Context m_context = Context::Journal;
 
-    std::vector<Element> m_actors;
-
+    JournalConsoleEntity m_journal;
+    SurroundingsConsoleEntity m_surroundings;
+    MinimapConsoleEntity m_minimap;
   };
 
 }

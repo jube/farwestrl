@@ -6,7 +6,6 @@
 #include "ContextualConsoleEntity.h"
 #include "HeroConsoleEntity.h"
 #include "MapConsoleEntity.h"
-#include "JournalConsoleEntity.h"
 
 namespace fw {
   class FarWest;
@@ -15,10 +14,12 @@ namespace fw {
   public:
     AdventurePrimaryScene(FarWest* game);
 
+    void process_event(const gf::Event& event) override;
+    void handle_actions() override;
+
   private:
     FarWest* m_game = nullptr;
 
-    JournalConsoleEntity m_message_log_element;
     MapConsoleEntity m_map_element;
     HeroConsoleEntity m_hero_element;
     ContextualConsoleEntity m_contextual_element;

@@ -12,6 +12,9 @@ namespace fw {
     constexpr int ContinueGameChoice = 1;
     constexpr int QuitChoice = 2;
 
+    constexpr int32_t MenuOffsetX = 33;
+    constexpr int32_t MenuOffsetY = 32;
+
   }
 
   KickoffMenuScene::KickoffMenuScene(FarWest* game)
@@ -72,12 +75,10 @@ namespace fw {
 
   void KickoffMenuScene::render(gf::Console& console)
   {
-    const int32_t offset = 40;
-
     gf::ConsoleStyle style;
 
     style.color.foreground = gf::White;
-    gf::console_print_text(console, { offset, 35 }, gf::ConsoleAlignment::Left, style, "Start a new adventure");
+    gf::console_print_text(console, { MenuOffsetX, MenuOffsetY + 0 }, gf::ConsoleAlignment::Left, style, "Start a new adventure");
 
     if (m_game->has_save()) {
       style.color.foreground = gf::White;
@@ -85,13 +86,13 @@ namespace fw {
       style.color.foreground = gf::Gray;
     }
 
-    gf::console_print_text(console, { offset, 36 }, gf::ConsoleAlignment::Left, style, "Continue the previous adventure");
+    gf::console_print_text(console, { MenuOffsetX, MenuOffsetY + 1 }, gf::ConsoleAlignment::Left, style, "Continue the previous adventure");
 
     style.color.foreground = gf::White;
-    gf::console_print_text(console, { offset, 37 }, gf::ConsoleAlignment::Left, style, "Quit");
+    gf::console_print_text(console, { MenuOffsetX, MenuOffsetY + 2 }, gf::ConsoleAlignment::Left, style, "Quit");
 
     style.color.foreground = gf::White;
-    gf::console_print_text(console, { offset - 1, 35 + m_choice }, gf::ConsoleAlignment::Left, style, ">");
+    gf::console_print_text(console, { MenuOffsetX - 1, MenuOffsetY + m_choice }, gf::ConsoleAlignment::Left, style, ">");
   }
 
 }

@@ -2,12 +2,8 @@
 
 #include <gf2/core/ConsoleOperations.h>
 
-#include "DisplayData.h"
 #include "FarWest.h"
-#include "Index.h"
 #include "Settings.h"
-#include "Styles.h"
-#include "WorldRuntime.h"
 
 namespace fw {
 
@@ -15,144 +11,120 @@ namespace fw {
 
     constexpr gf::Vec2I ContextualContentSize = ContextualBoxSize - 2;
 
-    constexpr int32_t ScanningActorHeight = 18;
-    constexpr int32_t ScanningItemHeight = 6;
+    std::string_view context_title(Context context) {
+      switch (context) {
+      case Context::Journal:
+        return "Journal";
+      case Context::Surroundings:
+        return "Surroundings";
+      case Context::Minimap:
+        return "Minimap";
+      }
+
+      return "";
+    }
+
+    const uint32_t ContextCount = 3;
+
   }
 
   ContextualConsoleEntity::ContextualConsoleEntity(FarWest* game)
   : m_game(game)
+  , m_action_group(compute_settings())
+  , m_journal(game)
+  , m_surroundings(game)
+  , m_minimap(game)
   {
   }
 
-  void ContextualConsoleEntity::update([[maybe_unused]] gf::Time time)
+  void ContextualConsoleEntity::update(gf::Time time)
   {
-    const WorldState* state = m_game->state();
-    const Date current_date = state->current_date;
-
-    if (m_latest_update == current_date) {
-      return;
+    switch (m_context) {
+    case Context::Journal:
+      m_journal.update(time);
+      break;
+    case Context::Surroundings:
+      m_surroundings.update(time);
+      break;
+    case Context::Minimap:
+      m_minimap.update(time);
+      break;
     }
-
-    if (!state->scheduler.is_hero_turn()) {
-      return;
-    }
-
-    update_scanning();
-
-    m_latest_update = current_date;
   }
 
   void ContextualConsoleEntity::render(gf::Console& console)
   {
-    gf::console_draw_frame(console, ContextualBox, gf::Gray);
+    gf::console_draw_frame(console, ContextualBox, { gf::Gray, gf::Black }, gf::ConsoleMode::Text, "{}", context_title(m_context));
 
-    gf::Console contextual_console(ContextualContentSize);
+    gf::Console content(ContextualContentSize);
 
-    render_scanning(contextual_console);
+    switch (m_context) {
+    case Context::Journal:
+      m_journal.render(content);
+      break;
+    case Context::Surroundings:
+      m_surroundings.render(content);
+      break;
+    case Context::Minimap:
+      m_minimap.render(content);
+      break;
+    }
 
-    gf::console_blit_to(contextual_console, console, ContextualBoxPosition + 1);
+    gf::console_blit_to(content, console, ContextualBoxPosition + 1);
   }
 
-  void ContextualConsoleEntity::update_scanning()
+  void ContextualConsoleEntity::process_event(const gf::Event& event)
   {
-    const WorldState* state = m_game->state();
-    const WorldRuntime* runtime = m_game->runtime();
-    const Location location = state->hero().location();
-    const gf::RectI view_zone = gf::RectI::from_center_size(location.position, { 2 * HeroVisionRange, 2 * HeroVisionRange });
-    const Floor floor = location.floor;
-    const BackgroundMap& background_map = state->map.from_floor(floor);
-    const FloorMap& floor_map = runtime->map.from_floor(floor);
+    m_action_group.process_event(event);
 
-    // actors
-
-    m_actors.clear();
-
-    for (const gf::Vec2I position : gf::rectangle_range(view_zone)) {
-      if (!background_map(position).visible()) {
-        continue;
-      }
-
-      const ReverseMapCell& cell = floor_map.reverse(position);
-
-      if (cell.actor_index == NoIndex || cell.actor_index == HeroIndex) {
-        continue;
-      }
-
-      assert(cell.actor_index < state->actors.size());
-      const ActorState& actor = state->actors[cell.actor_index];
-
-      auto create_element = [&](const DisplayData& display) -> Element {
-        return {
-          .picture = display.picture,
-          .name = actor.data->label.tag,
-          .foreground = display.color,
-          .background = floor_map.console(position).parts[0].background,
-          .position = position,
-          .distance = static_cast<int32_t>(gf::euclidean_distance(location.position, position))
-        };
-      };
-
-      switch (actor.component.type()) {
-        case ActorType::None:
-        case ActorType::Group:
-        case ActorType::Train:
-          break;
-        case ActorType::Human:
-        {
-          const HumanElement& data = actor.data->element.from<ActorType::Human>();
-          m_actors.push_back(create_element(data.display));
-          break;
-        }
-        case ActorType::Animal:
-        {
-          const AnimalElement& data = actor.data->element.from<ActorType::Animal>();
-          m_actors.push_back(create_element(data.display));
-          break;
-        }
-      }
-
+    switch (m_context) {
+    case Context::Journal:
+      m_journal.process_event(event);
+      break;
+    case Context::Surroundings:
+      m_surroundings.process_event(event);
+      break;
+    case Context::Minimap:
+      m_minimap.process_event(event);
+      break;
     }
-
-    std::ranges::sort(m_actors, {}, &Element::distance);
-    gf::Log::debug("actors nearby: {}", m_actors.size());
-
-    // TODO: same with items
   }
 
-  void ContextualConsoleEntity::render_scanning(gf::Console& console)
+  void ContextualConsoleEntity::handle_actions()
   {
-    int32_t count = 0;
-    gf::Vec2I position = { 0, 0 };
-
-    const WorldRuntime* runtime = m_game->runtime();
-
-    gf::Vec2I target = { -1, -1 };
-
-    if (runtime->mouse.has_value()) {
-      target = runtime->mouse.value()  + runtime->compute_view().position();
+    using namespace gf::literals;
+    if (m_action_group.active("prev")) {
+      m_context = static_cast<Context>((static_cast<uint32_t>(m_context) + ContextCount - 1) % ContextCount);
     }
 
-    for (const Element& element : m_actors) {
-      if (element.position == target) {
-        gf::console_write_picture(console, position, u'→', gf::White);
-      }
-
-      gf::console_write_picture(console, position + gf::dirx(1), element.picture, { element.foreground, element.background });
-      gf::console_print_text(console, position + gf::dirx(3), gf::ConsoleAlignment::Left, message_rich_style(), "{} ({}m)", element.name, element.distance);
-
-      ++count;
-
-      if (count >= ScanningActorHeight) {
-        break;
-      }
-
-      ++position.y;
+    if (m_action_group.active("next")) {
+      m_context = static_cast<Context>((static_cast<uint32_t>(m_context) + 1) % ContextCount);
     }
 
-    position.y = ScanningActorHeight;
-    gf::console_draw_horizontal_line(console, position, ContextualContentSize.y - 2, gf::Gray);
+    m_action_group.reset();
 
+    switch (m_context) {
+    case Context::Journal:
+      m_journal.handle_actions();
+      break;
+    case Context::Surroundings:
+      m_surroundings.handle_actions();
+      break;
+    case Context::Minimap:
+      m_minimap.handle_actions();
+      break;
+    }
   }
 
+  gf::ActionGroupSettings ContextualConsoleEntity::compute_settings()
+  {
+    using namespace gf::literals;
+    gf::ActionGroupSettings settings;
+
+    settings.actions.emplace("prev"_id, gf::instantaneous_action().add_scancode_control(gf::Scancode::LeftBracket));
+    settings.actions.emplace("next"_id, gf::instantaneous_action().add_scancode_control(gf::Scancode::RightBracket));
+
+    return settings;
+  }
 
 }

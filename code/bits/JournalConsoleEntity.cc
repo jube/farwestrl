@@ -19,6 +19,16 @@ namespace fw {
   {
   }
 
+  void JournalConsoleEntity::process_event([[maybe_unused]] const gf::Event& event)
+  {
+    // TODO: handle journal navigation
+  }
+
+  void JournalConsoleEntity::handle_actions()
+  {
+    // TODO: handle journal navigation
+  }
+
   void JournalConsoleEntity::update([[maybe_unused]] gf::Time time)
   {
   }
@@ -34,12 +44,12 @@ namespace fw {
       journal += fmt::format("<style=date>{}</>: {}\n", entry.date.to_string_hours_minutes(), entry.message);
       ++count;
 
-      if (count == MessageBoxSize.h) {
+      if (count == ContextualBoxSize.h) {
         break;
       }
     }
 
-    gf::console_print_text(console, MessageBox, gf::ConsoleAlignment::Left, message_rich_style(), "{}", journal);
+    gf::console_print_text(console, gf::RectI::from_size(console.size()), gf::ConsoleAlignment::Left, message_rich_style(), "{}", journal);
   }
 
 }

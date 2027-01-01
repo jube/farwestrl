@@ -13,7 +13,6 @@
 #include "AdventureControlScene.h"
 #include "AdventureHelpScene.h"
 #include "AdventureInventoryScene.h"
-#include "AdventureMinimapScene.h"
 #include "AdventurePrimaryScene.h"
 #include "AdventureQuitScene.h"
 #include "AdventureSaveScene.h"
@@ -74,7 +73,6 @@ namespace fw {
     AdventurePrimaryScene adventure_primary;
     AdventureControlScene adventure_control;
     AdventureInventoryScene adventure_inventory;
-    AdventureMinimapScene adventure_minimap;
     AdventureHelpScene adventure_help;
     AdventureQuitScene adventure_quit;
     AdventureSaveScene adventure_save;
